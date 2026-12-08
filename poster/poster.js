@@ -1,0 +1,1302 @@
+// The Planet Calendar as a printed poster: every night of a year for one place, from 4 pm to 9 am (or the whole day,
+// every line running on through the daylight to show what's overhead: noon to noon with &hours=day, midnight to
+// midnight with &hours=midnight). Each planet has
+// three lines (highest, rising, setting), as in the web chart, and so do the Moon and the centre of the Milky Way; two
+// more mark when the plane of the Milky Way stands upright through the zenith and when it lies lowest. Units are
+// millimetres on an A2 sheet. The pure astronomy (the Sun, the Moon, the seasons) is astro.js, shared with the web chart;
+// the rest (the rows, the twilight, the lines) is worked out as the web chart does, here for the sheet.
+(async () => {
+const Q = new URLSearchParams(location.search);
+const PLACE = { name: Q.get('name') || 'Dublin', lat: +(Q.get('lat') ?? 53.35), lon: +(Q.get('lon') ?? -6.26), zone: Q.get('zone') || 'Europe/Dublin' };
+const YEAR = +(Q.get('year') || 2027);
+// the nights shown: the year, or from one date up to (not including) another, as &from=2026-06-21&to=2027-06-21
+const isoDay = v => { const [y, m, d] = v.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+
+// ---------- styles: &style=claude-original (the default), almagest, arcade, mission, riso, nightvision, greyscale or
+// toner-saver ----------
+// Each names its fonts (four roles: label for the key and notes, display for months and headings, num for times and
+// dates, name for the names along the lines), its colours, and any finishing (paper, grain, frames). The sky is four
+// paints, night first; `day` fills the chart's daylight when it isn't the paper.
+const GLYPH = { Mercury: '☿', Venus: '♀︎', Mars: '♂︎', Jupiter: '♃', Saturn: '♄', Uranus: '⛢', Neptune: '♆' };
+const STYLES = {
+  'claude-original': {
+    fonts: 'family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600',
+    roles: { label: { family: '"IBM Plex Sans"', w: [400, 500, 600] }, display: { family: '"IBM Plex Sans"', w: [400, 500, 600] }, num: { family: '"IBM Plex Mono"', w: [400, 500, 600] }, name: { family: '"IBM Plex Mono"', w: [400, 500, 600] } },
+    paper: '#fff', ink: '#16202f', soft: '#5d6a7e', summer: '#9a6fe0', summerDark: '#c3a6f0',
+    sky: ['#0b1426', '#1e2a40', '#3b4760', '#77819a'], moonlight: [214, 224, 240, 0.75], moonSwatch: '#8d97a8',
+    grid: ['rgba(127, 138, 154, 0.42)', 'rgba(200, 208, 222, 0.75)', 'rgba(127, 138, 154, 0.2)', 'rgba(127, 138, 154, 0.55)'], // hours, midnight, weeks, months
+    season: 'rgba(147, 160, 181, 0.85)', summerLine: 'rgba(154, 111, 224, 0.8)', full: 'rgba(240, 244, 251, 0.8)',
+    planets: {}, gc: '#f290d2', mw: '255, 196, 236', moon: '#e4eaf4', moonDay: 'rgba(110, 122, 146, 0.5)', moonDayAll: 'rgba(92, 104, 128, 0.85)', moonEdge: 'rgba(7, 13, 26, 0.55)',
+    nameHalo: 'rgba(9, 15, 28, 0.7)', darkHalo: 'rgba(9, 15, 28, 0.85)', frame: 'rgba(22, 32, 47, 0.35)',
+    lit: '#fff', words: { moon: 'Silver', gc: 'Pink', day: 'Grey', summer: 'lilac' },
+    key: { edge: 'rgba(22, 32, 47, 0.3)', chip: 'rgba(9, 15, 28, 0.9)', full: 'rgba(240, 244, 251, 0.85)', moonDay: 'rgba(110, 122, 146, 0.6)' }, // the key's own shades, where they differ
+  },
+  // as an astronomer of the 1600s might have engraved it: sepia washes and hatching on parchment, Fell types, the
+  // planets' old signs, and the paper browned with age
+  almagest: {
+    fonts: 'family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Noto+Sans+Symbols&family=Noto+Sans+Symbols+2',
+    loads: [['400 10px "Noto Sans Symbols"', '☿♀♂♃♄♆'], ['400 10px "Noto Sans Symbols 2"', '⛢']],
+    roles: {
+      label: { family: '"IM Fell English", "Noto Sans Symbols", "Noto Sans Symbols 2"', w: [400, 400, 400], scale: 1.12 },
+      display: { family: '"IM Fell English SC"', w: [400, 400, 400], scale: 1.15 },
+      num: { family: '"IM Fell English"', w: [400, 400, 400], scale: 1.12 },
+      name: { family: '"IM Fell English", "Noto Sans Symbols", "Noto Sans Symbols 2"', style: 'italic', w: [400, 400, 400], scale: 1.22 },
+    },
+    glyphs: GLYPH,
+    paper: '#e8d8b2', ink: '#2b1b0f', soft: '#6e5236', summer: '#a33a22', summerDark: '#f2ad8c',
+    sky: ['#33251a', '#4d3a27', '#715a3d', '#9c855f'], hatch: 'rgba(24, 14, 6, 0.5)', moonlight: [240, 226, 192, 0.6], moonSwatch: '#8a7556',
+    grid: ['rgba(110, 80, 50, 0.45)', 'rgba(214, 192, 152, 0.7)', 'rgba(110, 80, 50, 0.18)', 'rgba(110, 80, 50, 0.5)'],
+    season: 'rgba(140, 100, 62, 0.85)', summerLine: 'rgba(163, 58, 34, 0.75)', full: 'rgba(244, 234, 206, 0.78)',
+    planets: { Mercury: '#d3cab6', Venus: '#f7eed6', Mars: '#ee6c45', Jupiter: '#efbe58', Saturn: '#dcd28e', Uranus: '#8ccaa8', Neptune: '#9db7ee' },
+    points: { anti: ['#a8d49a', 'Green'], npole: ['#8aa6e6', 'Blue'], spole: ['#e5806a', 'Red'] },
+    gc: '#eda0bb', mw: '244, 232, 210', moon: '#f4ead2', moonDay: 'rgba(95, 68, 42, 0.45)', moonEdge: 'rgba(30, 20, 12, 0.55)',
+    nameHalo: 'rgba(34, 23, 14, 0.78)', darkHalo: 'rgba(34, 23, 14, 0.85)', frame: 'rgba(43, 27, 15, 0.8)',
+    lit: '#f7efdc', words: { moon: 'Pale', gc: 'Rose', day: 'Brown', summer: 'red' },
+    finish: () => agedPaper(),
+  },
+  // an 8-bit game: a black screen, pixel type, the sky dithered in a sunset's stripes, lines drawn in pixels
+  arcade: {
+    fonts: 'family=Press+Start+2P&family=Pixelify+Sans:wght@400;500;600',
+    roles: {
+      label: { family: '"Pixelify Sans"', w: [400, 500, 600], scale: 1.05 },
+      display: { family: '"Press Start 2P"', w: [400, 400, 400], scale: 0.74, upper: true },
+      num: { family: '"Press Start 2P"', w: [400, 400, 400], scale: 0.66 },
+      name: { family: '"Pixelify Sans"', w: [500, 500, 600], scale: 1.12 },
+    },
+    pixel: { dither: 3.2, moonlit: ['#3c2a6e', '#2a2652'], star: '#6c66a8' },
+    paper: '#08070f', day: '#141030', ink: '#f1f0ff', soft: '#928dc2', summer: '#45e0ff', summerDark: '#45e0ff',
+    sky: ['#000000', '#5a1f98', '#d82c6c', '#ff8d21'], moonSwatch: '#2a2652',
+    grid: ['rgba(130, 120, 210, 0.38)', 'rgba(180, 170, 245, 0.65)', 'rgba(130, 120, 210, 0.16)', 'rgba(130, 120, 210, 0.48)'],
+    season: 'rgba(170, 160, 235, 0.8)', summerLine: 'rgba(69, 224, 255, 0.75)', full: 'rgba(234, 242, 255, 0.72)',
+    planets: { Mercury: '#c0bfd4', Venus: '#fff7da', Mars: '#ff4f4f', Jupiter: '#ffaa3c', Saturn: '#ffe85c', Uranus: '#55ffb2', Neptune: '#52b9ff' },
+    points: { anti: ['#55ff7a', 'Green'], npole: ['#4f7dff', 'Blue'], spole: ['#ff4f7b', 'Red'] },
+    gc: '#ff6edb', mw: '255, 110, 219', moon: '#eaf2ff', moonDay: 'rgba(146, 141, 194, 0.55)', moonEdge: 'rgba(0, 0, 0, 0.6)',
+    nameHalo: 'rgba(0, 0, 0, 0.88)', darkHalo: 'rgba(0, 0, 0, 0.9)', frame: '#928dc2',
+    lit: '#f1f0ff', unlit: '#3b3766', words: { moon: 'White', gc: 'Magenta', day: 'Dim', summer: 'cyan' },
+    heads: ['THE SKY', 'PLANETS', 'THE MOON', 'MILKY WAY'],
+    finish: () => arcadeScreen(),
+  },
+  // a flight-plan chart: a cockpit typeface, grey sky on drafting paper ruled in non-photo blue, 24-hour times,
+  // registration marks
+  mission: {
+    fonts: 'family=B612:ital,wght@0,400;0,700&family=B612+Mono:wght@400;700',
+    roles: {
+      label: { family: '"B612"', w: [400, 400, 700], scale: 0.92 },
+      display: { family: '"B612"', w: [700, 700, 700], scale: 0.86, upper: true, ls: 0.08 },
+      num: { family: '"B612 Mono"', w: [400, 400, 700], scale: 0.9 },
+      name: { family: '"B612 Mono"', w: [700, 700, 700], scale: 0.8, upper: true },
+    },
+    clock: s => s.replace(':', ''),
+    paper: '#f4f4f1', ink: '#111316', soft: '#5a5f66', summer: '#e8501e', summerDark: '#ff9064',
+    sky: ['#141619', '#2b2f34', '#4b5057', '#8c9198'], graph: 'rgba(70, 150, 205, 0.2)', moonlight: [228, 232, 238, 0.72], moonSwatch: '#8a9099',
+    grid: ['rgba(90, 165, 215, 0.5)', 'rgba(170, 212, 238, 0.85)', 'rgba(90, 165, 215, 0.22)', 'rgba(90, 165, 215, 0.55)'],
+    season: 'rgba(140, 146, 153, 0.9)', summerLine: 'rgba(232, 80, 30, 0.8)', full: 'rgba(244, 245, 247, 0.8)',
+    planets: { Mercury: '#bcc3ca', Venus: '#ffffff', Mars: '#ff4a2e', Jupiter: '#ffa22e', Saturn: '#ffdb4d', Uranus: '#55dcc5', Neptune: '#61a0ff' },
+    points: { anti: ['#3ee08a', 'Green'], npole: ['#4f86ff', 'Blue'], spole: ['#ff3b5c', 'Red'] },
+    gc: '#ff6cc6', mw: '255, 160, 214', moon: '#e8ecf0', moonDay: 'rgba(90, 95, 102, 0.5)', moonEdge: 'rgba(0, 0, 0, 0.55)',
+    nameHalo: 'rgba(10, 11, 13, 0.78)', darkHalo: 'rgba(10, 11, 13, 0.85)', frame: '#111316',
+    lit: '#fff', words: { moon: 'White', gc: 'Magenta', day: 'Grey', summer: 'orange' },
+    heads: ['01  Sky', '02  Planets', '03  Moon', '04  Milky Way'],
+    finish: () => registration(),
+  },
+  // a risograph print: soft black ink, the twilight in halftone dots, fluorescent inks, and the grain of the drum
+  riso: {
+    fonts: 'family=Archivo:wght@400;500;600&family=Archivo+Black&family=Archivo+Narrow:wght@500;600',
+    roles: {
+      label: { family: '"Archivo"', w: [400, 500, 600] },
+      display: { family: '"Archivo Black"', w: [400, 400, 400], upper: true },
+      num: { family: '"Archivo Narrow"', w: [500, 500, 600], scale: 1.1 },
+      name: { family: '"Archivo Narrow"', w: [600, 600, 600], scale: 1.12 },
+    },
+    halftone: true,
+    paper: '#f1efe9', ink: '#26252b', soft: '#69666f', summer: '#0078bf', summerDark: '#6fd0f5',
+    sky: ['#2c2b31', '#5b5a60', '#8f8d93', '#c4c2c4'], moonlight: [241, 239, 233, 0.45], moonSwatch: '#5f5e64',
+    grid: ['rgba(120, 118, 128, 0.45)', 'rgba(222, 220, 228, 0.7)', 'rgba(120, 118, 128, 0.2)', 'rgba(120, 118, 128, 0.55)'],
+    season: 'rgba(44, 43, 49, 0.6)', summerLine: 'rgba(0, 120, 191, 0.85)', full: 'rgba(246, 244, 238, 0.85)',
+    planets: { Mercury: '#cbc6be', Venus: '#fff5aa', Mars: '#ff6c3d', Jupiter: '#ffb511', Saturn: '#ffe800', Uranus: '#78e0c6', Neptune: '#62b6f7' },
+    points: { anti: ['#3fd18a', 'Green'], npole: ['#5aa0f0', 'Blue'], spole: ['#ff5a6e', 'Red'] },
+    gc: '#ff48b0', mw: '255, 72, 176', moon: '#f6f4ee', moonDay: 'rgba(44, 43, 49, 0.4)', moonEdge: 'rgba(20, 20, 24, 0.5)',
+    nameHalo: 'rgba(30, 29, 34, 0.8)', darkHalo: 'rgba(30, 29, 34, 0.85)', frame: '#26252b',
+    lit: '#f6f4ee', words: { moon: 'White', gc: 'Pink', day: 'Grey', summer: 'blue' },
+    finish: () => risoGrain(),
+  },
+  // for the telescope: red alone on black, readable by a red torch without spoiling dark-adapted eyes. The planets
+  // differ in tint and in the dashes of their highest lines.
+  nightvision: {
+    fonts: 'family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=Barlow+Semi+Condensed:wght@500;600',
+    roles: {
+      label: { family: '"Barlow"', w: [400, 500, 600] },
+      display: { family: '"Barlow Condensed"', w: [600, 600, 600], scale: 1.15, upper: true, ls: 0.05 },
+      num: { family: '"Barlow Semi Condensed"', w: [500, 500, 600], scale: 1.1 },
+      name: { family: '"Barlow Semi Condensed"', w: [600, 600, 600], scale: 1.1 },
+    },
+    paper: '#100303', day: '#440f0a', ink: '#ff5a45', soft: '#c8463a', summer: '#ff9a74', summerDark: '#ff9a74',
+    sky: ['#000000', '#120303', '#220705', '#330b08'], moonlight: [255, 64, 44, 0.3], moonSwatch: '#3a0b07',
+    grid: ['rgba(200, 60, 45, 0.38)', 'rgba(255, 110, 90, 0.6)', 'rgba(200, 60, 45, 0.16)', 'rgba(200, 60, 45, 0.48)'],
+    season: 'rgba(220, 80, 60, 0.7)', summerLine: 'rgba(255, 154, 116, 0.7)', full: 'rgba(255, 110, 90, 0.5)',
+    planets: { Mercury: '#c4473a', Venus: '#ffb8a4', Mars: '#ff3a24', Jupiter: '#ff7d55', Saturn: '#ff5c3e', Uranus: '#d84c3c', Neptune: '#bd4131' },
+    points: { anti: ['#ff8c78', 'Dash-dot-dot', '3 0.6 0.3 0.6 0.3 0.6'], npole: ['#e0604c', 'Fine dots', '0.15 0.5'], spole: ['#c8503e', 'Long dashes', '3 1.2'] },
+    dash: { Mercury: '0.35 0.9', Saturn: '2.4 0.9', Uranus: '1.4 0.7 0.3 0.7', Neptune: '0.8 0.8' },
+    gc: '#ff9484', mw: '255, 110, 90', moon: '#ff9f8a', moonDay: 'rgba(255, 90, 70, 0.32)', moonEdge: 'rgba(0, 0, 0, 0.6)',
+    nameHalo: 'rgba(0, 0, 0, 0.85)', darkHalo: 'rgba(0, 0, 0, 0.88)', frame: 'rgba(255, 90, 69, 0.6)',
+    lit: '#ffb8a4', unlit: '#000', words: { moon: 'Pale', gc: 'Light red', day: 'Dim', summer: 'orange' },
+    footnote: 'Printed in red alone, so it can be read by red torchlight without spoiling eyes adapted to the dark.',
+  },
+  // black ink alone: greys from charcoal night to white day, a geometric sans, and the planets told apart by their
+  // shade and the dashes of their highest lines (Venus and Jupiter, the brightest, solid)
+  greyscale: {
+    fonts: 'family=Jost:wght@400;500;600;700&family=DM+Mono:wght@400;500',
+    roles: {
+      label: { family: '"Jost"', w: [400, 500, 600], scale: 1.04 },
+      display: { family: '"Jost"', w: [600, 600, 700], upper: true, ls: 0.06 },
+      num: { family: '"DM Mono"', w: [400, 500, 500] },
+      name: { family: '"Jost"', w: [500, 500, 600], scale: 1.08 },
+    },
+    paper: '#fff', ink: '#141414', soft: '#636363', summer: '#4a4a4a', summerDark: '#d4d4d4',
+    sky: ['#1b1b1b', '#373737', '#575757', '#868686'], moonlight: [255, 255, 255, 0.4], moonSwatch: '#8f8f8f',
+    grid: ['rgba(128, 128, 128, 0.42)', 'rgba(214, 214, 214, 0.75)', 'rgba(128, 128, 128, 0.2)', 'rgba(128, 128, 128, 0.55)'],
+    season: 'rgba(150, 150, 150, 0.85)', summerLine: 'rgba(74, 74, 74, 0.8)', full: 'rgba(246, 246, 246, 0.8)',
+    planets: { Mercury: '#c4c4c4', Venus: '#ffffff', Mars: '#e2e2e2', Jupiter: '#f0f0f0', Saturn: '#d4d4d4', Uranus: '#b4b4b4', Neptune: '#a6a6a6' },
+    points: { anti: ['#cfcfcf', 'Dash-dot-dot', '3 0.6 0.3 0.6 0.3 0.6'], npole: ['#bdbdbd', 'Fine dots', '0.15 0.5'], spole: ['#e6e6e6', 'Long dashes', '3.2 1.2'] },
+    dash: { Mercury: '0.3 0.85', Mars: '2.6 0.8', Saturn: '1.3 0.7', Uranus: '1.5 0.6 0.3 0.6', Neptune: '0.6 0.6' },
+    gc: '#d6d6d6', mw: '232, 232, 232', moon: '#f4f4f4', moonDay: 'rgba(96, 96, 96, 0.5)', moonDayAll: 'rgba(80, 80, 80, 0.85)', moonEdge: 'rgba(0, 0, 0, 0.55)',
+    nameHalo: 'rgba(16, 16, 16, 0.72)', darkHalo: 'rgba(16, 16, 16, 0.85)', frame: 'rgba(20, 20, 20, 0.45)',
+    lit: '#fff', words: { moon: 'White', gc: 'Pale grey', day: 'Grey', summer: 'dark grey' },
+    key: { edge: 'rgba(20, 20, 20, 0.3)', chip: 'rgba(16, 16, 16, 0.92)' },
+    sunStops: [[0, [196, 196, 196]], [10, [218, 218, 218]], [30, [238, 238, 238]], [55, [255, 255, 255]]],
+    sunInk: ['rgba(88, 88, 88, 0.5)', 'rgba(64, 64, 64, 0.8)', '#4d4d4d'], sunKey: 'Daylight: paler as the Sun climbs; 10° contours',
+    footnote: 'Printed in black ink alone.',
+  },
+  // for proofing on a black-and-white laser printer with little toner: the paper left bare, the night a whisper of
+  // grey, sunset, sunrise and the twilight levels as fine outlines, no moonlight wash, and dark lines told apart by
+  // their dashes, as in greyscale
+  'toner-saver': {
+    fonts: 'family=Jost:wght@400;500;600&family=DM+Mono:wght@400;500',
+    roles: {
+      label: { family: '"Jost"', w: [400, 500, 500], scale: 1.04 },
+      display: { family: '"Jost"', w: [500, 500, 600], upper: true, ls: 0.06 },
+      num: { family: '"DM Mono"', w: [400, 400, 500] },
+      name: { family: '"Jost"', w: [500, 500, 500], scale: 1.08 },
+    },
+    paper: '#fff', ink: '#111', soft: '#666', summer: '#666', summerDark: '#555',
+    sky: ['#efefef', '#fafafa', '#fdfdfd', '#fff'], moonlight: null,
+    // each level's edge: sunset and sunrise, nautical and astronomical twilight, full night
+    outline: [['rgba(0, 0, 0, 0.55)', 0.16, null], ['rgba(0, 0, 0, 0.35)', 0.12, '1.2 0.8'], ['rgba(0, 0, 0, 0.35)', 0.12, '0.4 0.6'], ['rgba(0, 0, 0, 0.5)', 0.14, null]],
+    grid: ['rgba(0, 0, 0, 0.14)', 'rgba(0, 0, 0, 0.32)', 'rgba(0, 0, 0, 0.07)', 'rgba(0, 0, 0, 0.22)'],
+    season: 'rgba(0, 0, 0, 0.45)', summerLine: 'rgba(0, 0, 0, 0.4)', full: 'rgba(0, 0, 0, 0.09)',
+    planets: { Mercury: '#5a5a5a', Venus: '#111', Mars: '#333', Jupiter: '#222', Saturn: '#444', Uranus: '#6a6a6a', Neptune: '#6a6a6a' },
+    points: { anti: ['#555', 'Dash-dot-dot', '3 0.6 0.3 0.6 0.3 0.6'], npole: ['#666', 'Fine dots', '0.15 0.5'], spole: ['#444', 'Long dashes', '3.2 1.2'] },
+    dash: { Mercury: '0.3 0.85', Mars: '2.6 0.8', Saturn: '1.3 0.7', Uranus: '1.5 0.6 0.3 0.6', Neptune: '0.6 0.6' },
+    gc: '#777', mw: '130, 130, 130', moon: '#8a8a8a', moonDay: 'rgba(120, 120, 120, 0.55)', moonDayAll: 'rgba(110, 110, 110, 0.8)', moonEdge: 'rgba(0, 0, 0, 0)',
+    nameHalo: 'rgba(255, 255, 255, 0.92)', darkHalo: 'rgba(255, 255, 255, 0.92)', frame: 'rgba(0, 0, 0, 0.45)',
+    lit: '#fff', unlit: '#aaa', words: { moon: 'Grey', gc: 'Mid grey', day: 'Pale grey', summer: 'grey', full: 'Grey' },
+    key: { edge: 'rgba(0, 0, 0, 0.35)', chip: '#fff' },
+    sunShade: false, sunStops: [[0, [255, 255, 255]], [90, [255, 255, 255]]], sunInk: ['rgba(0, 0, 0, 0.3)', 'rgba(0, 0, 0, 0.55)', '#444'], sunKey: 'Daylight: a contour every 10° of the Sun’s height',
+    footnote: 'Toner-saver: outlines and the lightest greys, for proofing on a black-and-white laser printer.',
+  },
+};
+const STYLE = STYLES[Q.get('style')] ? Q.get('style') : 'claude-original', TH = STYLES[STYLE];
+// what's drawn: as the calendar had it when its Poster button opened this (&show=, the options that were on, by the
+// chart's names: atmosphere, gridHours, gridDates, seasons, summerTime, labels, sun.shade, sun.contours, moon.high,
+// moon.rise, moon.phases, moon.light, mars.high, mars.rise …, mw-centre.high, mw-centre.rise, mw-anticentre.high …,
+// mw-npole.high …, mw-spole.high …, mw-plane.upright and mw-plane.lowest), or without it the whole design (all of them
+// but the anticentre and the poles). The chart's other options (the Sun's lines, the bodies' shading and contours, the
+// picked night and now) have nothing here to draw.
+const SHOWN = Q.has('show') ? new Set(Q.get('show').split(',')) : null;
+const shown = k => (SHOWN ? SHOWN.has(k) : !/^mw-(anticentre|npole|spole)\./.test(k));
+const ATMOS = shown('atmosphere'), LABELS = shown('labels'), SUMMER_ON = shown('summerTime'), PHASES = shown('moon.phases'), MOONLIGHT = shown('moon.light');
+// a body's lines as chosen: its highest (the chart's .high), and its rising and setting (.rise)
+const keepLines = (o, id) => { if (!shown(`${id}.high`)) o.lines.transit = []; if (!shown(`${id}.rise`)) o.lines.rise = o.lines.set = []; return o; };
+const linesOn = id => shown(`${id}.high`) || shown(`${id}.rise`);
+
+// ---------- time and place (as in the web chart) ----------
+const HOURS = ['day', 'midnight', 'daytime'].includes(Q.get('hours')) ? Q.get('hours') : 'night', ALLDAY = HOURS !== 'night', MIDNIGHT = HOURS === 'midnight';
+const ONE_DATE = MIDNIGHT || HOURS === 'daytime'; // a row is one date (midnight to midnight, or 3 am to 10 pm): noon in its middle, night at both ends
+const [T0, T1] = { night: [16, 33], daytime: [3, 22], day: [12, 36], midnight: [0, 24] }[HOURS];
+const LAT = PLACE.lat, LON = PLACE.lon, sinLat = Math.sin(LAT * D2R), cosLat = Math.cos(LAT * D2R);
+const zoneFmt = new Intl.DateTimeFormat('en-US', { timeZone: PLACE.zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+function zoneOffset(ms) {
+  const v = Object.fromEntries(zoneFmt.formatToParts(ms).map(x => [x.type, x.value]));
+  return (Date.UTC(v.year, v.month - 1, v.day, v.hour, v.minute) - Math.floor(ms / 6e4) * 6e4) / 3.6e6;
+}
+const START = Q.get('from') ? isoDay(Q.get('from')) : Date.UTC(YEAR, 0, 1), END = Q.get('to') ? isoDay(Q.get('to')) : Date.UTC(YEAR + 1, 0, 1);
+const N = Math.round((END - START) / DAY), JD0 = 2440587.5 + START / DAY;
+const TZROW = Array.from({ length: N + 3 }, (_, d) => zoneOffset(START + (d - 1) * DAY + (12 - LON / 15) * 3.6e6));
+const STD = Math.min(...TZROW);
+const dstOf = d => (TZROW[clamp(Math.floor(d), 0, N + 2)] ?? STD) - STD;
+const DST_SPANS = [];
+for (let d = 1; d <= N; d++) {
+  const off = dstOf(d), last = DST_SPANS[DST_SPANS.length - 1];
+  if (!off) continue;
+  if (last && last[1] === d - 1 && last[2] === off) last[1] = d; else DST_SPANS.push([d, d, off]);
+}
+const jdAt = (day, hour) => JD0 + (day - 1) + (hour - STD) / 24;
+const lstAt = jd => mod(18.697374558 + 24.06570982441908 * (jd - 2451545) + LON / 15, 24);
+function sunAlt(day, hour) {
+  const jd = jdAt(day, hour), n = jd - 2451545, lam = sunLon(n), eps = (23.439 - 4e-7 * n) * D2R;
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam)) * R2D / 15, dec = Math.asin(Math.sin(eps) * Math.sin(lam));
+  const H = (lstAt(jd) - ra) * 15 * D2R;
+  return Math.asin(sinLat * Math.sin(dec) + cosLat * Math.cos(dec) * Math.cos(H)) * R2D;
+}
+const transitHour = (ra, day) => T0 + mod(ra - lstAt(jdAt(day, T0)), 24) / SID; // due south, in the 24 hours from the row's start
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const rowDate = d => new Date(START + (Math.round(d) - 1) * DAY);
+const dateText = d => { const t = rowDate(d); return `${t.getUTCDate()} ${MON[t.getUTCMonth()]}`; };
+// twilight boundaries for every night: [evening, morning] in hours, or null when the sky never gets that dark
+const LEVELS = [-0.833, -6, -12, -18];
+const CROSS = LEVELS.map(() => new Array(N + 2).fill(null));
+for (let d = 0; d <= N + 1; d++) { // the night before the first row and after the last too, for midnight to midnight
+  let tmin = 24, amin = 99;
+  for (let h = 18; h <= 30; h += 0.25) { const a = sunAlt(d, h); if (a < amin) { amin = a; tmin = h; } }
+  LEVELS.forEach((L, k) => {
+    if (amin >= L) return;
+    const f = h => sunAlt(d, h) - L;
+    CROSS[k][d] = [f(12) < 0 ? 12 : bisect(f, 12, tmin), f(36) < 0 ? 36 : bisect(f, tmin, 36)];
+  });
+}
+// in the dark of a twilight level, on row d at hour t: in the night that starts that evening, or (midnight to midnight)
+// the end of the one before (a night is CROSS[k][d], in hours of row d)
+const inSpan = (k, d, t) => { for (const s of [-1, 0, 1]) { const c = CROSS[k][d + s]; if (c && t >= c[0] + 24 * s && t <= c[1] + 24 * s) return true; } return false; };
+const atNight = (d, t) => inSpan(0, d, t);
+const drawnAt = ALLDAY ? null : atNight; // where the lines are drawn: at night, or right round the day
+
+// ---------- the Moon (its place and phases from astro.js, as in the web chart) ----------
+const MT = (() => {
+  const n = (N + 1) * 24 + 30, arr = () => new Float64Array(n);
+  const m = { jd0: jdAt(0, 12), n, x: arr(), y: arr(), z: arr(), par: arr(), frac: arr(), bri: arr() };
+  for (let i = 0; i < n; i++) {
+    const jd = m.jd0 + i / 24, nn = jd - 2451545, p = moonPos(jd), eps = (23.439 - 4e-7 * nn) * D2R;
+    const cb = Math.cos(p.bet), sb = Math.sin(p.bet), cl = Math.cos(p.lam), sl = Math.sin(p.lam);
+    m.x[i] = cb * cl; m.y[i] = cb * sl * Math.cos(eps) - sb * Math.sin(eps); m.z[i] = cb * sl * Math.sin(eps) + sb * Math.cos(eps);
+    m.par[i] = Math.asin(6378.14 / p.dist);
+    const alpha = 180 - Math.acos(cb * Math.cos(p.lam - sunLon(nn))) * R2D;
+    m.frac[i] = (1 + Math.cos(alpha * D2R)) / 2;
+    m.bri[i] = 10 ** (-0.4 * (0.026 * alpha + 4e-9 * alpha ** 4)) * (384400 / p.dist) ** 2;
+  }
+  return m;
+})();
+function moonAt(jd) {
+  const m = MT, u = clamp((jd - m.jd0) * 24, 0, m.n - 1.000001), i = Math.floor(u), f = u - i, lerp = a => a[i] + (a[i + 1] - a[i]) * f;
+  const x = lerp(m.x), y = lerp(m.y), z = lerp(m.z), lst = lstAt(jd) * 15 * D2R;
+  const geo = Math.asin(clamp(sinLat * z + cosLat * (Math.cos(lst) * x + Math.sin(lst) * y), -1, 1));
+  return { x, y, z, alt: (geo - lerp(m.par) * Math.cos(geo)) * R2D, frac: lerp(m.frac), bri: lerp(m.bri) };
+}
+function moonLight(m) {
+  if (m.alt < -0.833) return 0;
+  const h = Math.max(m.alt, 0), airmass = 1 / (Math.sin(h * D2R) + 0.50572 * (h + 6.07995) ** -1.6364);
+  return clamp(1 + Math.log10(m.bri * 10 ** (-0.4 * 0.172 * (airmass - 1))) / 2, 0, 1);
+}
+// the night of each new Moon, quarter and full Moon: the night it happens in, or the nearer one when it falls in the daytime
+function phaseNights(q) {
+  const out = [], k0 = Math.floor((JD0 - 2451550.1) / 29.530588861) - 1;
+  for (let k = k0; k < k0 + 15; k++) {
+    const jd = phaseJD(k, q);
+    let d = Math.floor(jd - jdAt(1, T0)) + 1;
+    const e = jdAt(d, T1);
+    if (jd > e && jd - e >= (jdAt(d + 1, T0) - e) / 2) d++;
+    if (d >= 1 && d <= N) out.push({ d, jd });
+  }
+  return out;
+}
+const [NEW, FIRST, FULL, LAST] = [0, 1, 2, 3].map(q => (PHASES ? phaseNights(q) : []));
+
+// ---------- the objects, each with three lines ----------
+const MOON_HORIZON = -0.833, PSTEP = 4; // (HORIZON and KINDS from astro.js)
+// when an object climbs (dir 1) or sinks (dir -1) through an altitude on each night: hours, or NaN
+function crossings(o, level, dir) {
+  const out = new Float64Array(N + 2).fill(NaN), dt = 1 / 6;
+  for (let d = 1; d <= N; d++) {
+    let a = o.alt(d, T0) - level;
+    for (let t = T0; t < T1 - 1e-9; t += dt) {
+      const b = o.alt(d, t + dt) - level;
+      if ((a < 0) !== (b < 0) && (b > a) === (dir > 0)) { out[d] = t + dt * a / (a - b); break; }
+      a = b;
+    }
+  }
+  return out;
+}
+function runsOf(times, ok, jump = 1) {
+  const runs = [];
+  let cur = null;
+  for (let d = 1; d <= N; d++) {
+    const t = times[d];
+    if (!(t >= T0 && t <= T1) || (ok && !ok(d, t))) { cur = null; continue; }
+    if (!cur || Math.abs(t - cur[cur.length - 1][1]) > jump) runs.push(cur = []);
+    cur.push([d, t]);
+  }
+  return runs.filter(r => r.length > 1);
+}
+const altOf = (x, y, z, jd) => { const lst = lstAt(jd) * 15 * D2R; return Math.asin(clamp(sinLat * z + cosLat * (Math.cos(lst) * x + Math.sin(lst) * y), -1, 1)) * R2D; };
+const azOf = (raH, decDeg, jd) => {
+  const H = (lstAt(jd) - raH) * 15 * D2R, dec = decDeg * D2R;
+  return mod(Math.atan2(Math.sin(H), Math.cos(H) * sinLat - Math.tan(dec) * cosLat) * R2D + 180, 360);
+};
+
+// the planets: a unit vector every six hours through the year, interpolated in between
+const PT0 = jdAt(0, 12);
+const PLANETS = Planets.LIST.map(p => {
+  const o = { id: p.id, color: TH.planets[p.id] || p.color, faint: !!p.faint, inner: !!p.inner }, n = (N + 3) * PSTEP + 1;
+  o.x = new Float64Array(n); o.y = new Float64Array(n); o.z = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const q = Planets.at(o.id, PT0 + i / PSTEP), ra = q.ra * 15 * D2R, dec = q.dec * D2R;
+    o.x[i] = Math.cos(dec) * Math.cos(ra); o.y[i] = Math.cos(dec) * Math.sin(ra); o.z[i] = Math.sin(dec);
+  }
+  const vec = jd => { const u = clamp((jd - PT0) * PSTEP, 0, n - 1.000001), i = Math.floor(u), f = u - i; return [o.x[i] + (o.x[i + 1] - o.x[i]) * f, o.y[i] + (o.y[i + 1] - o.y[i]) * f, o.z[i] + (o.z[i + 1] - o.z[i]) * f]; };
+  o.alt = (d, t) => { const jd = jdAt(d, t), [x, y, z] = vec(jd); return altOf(x, y, z, jd); };
+  o.transit = new Float64Array(N + 3);
+  for (let d = 0; d <= N + 2; d++) {
+    let t = 24;
+    for (let k = 0; k < 3; k++) { const [x, y] = vec(jdAt(d, t)); t = transitHour(mod(Math.atan2(y, x) * R2D / 15, 24), d); }
+    o.transit[d] = t;
+  }
+  o.rise = crossings(o, HORIZON, 1);
+  o.set = crossings(o, HORIZON, -1);
+  o.lines = Object.fromEntries(KINDS.map(k => [k, runsOf(o[k], drawnAt)]));
+  return keepLines(o, o.id.toLowerCase());
+});
+
+// the Moon: its lines run on, faint, through the daylight
+const MOON = { id: 'Moon', color: TH.moon };
+MOON.alt = (d, t) => moonAt(jdAt(d, t)).alt;
+MOON.transit = new Float64Array(N + 2).fill(NaN);
+{
+  const ra = jd => { const m = moonAt(jd); return mod(Math.atan2(m.y, m.x) * R2D / 15, 24); };
+  for (let d = 1; d <= N; d++) {
+    // a first guess in the row's 24 hours, then closed in on the nearest moment it's due south (it moves on fast enough
+    // that guessing again within the 24 hours can jump between their ends); then the one in those hours, if any
+    const near = t => { for (let k = 0; k < 4; k++) { const jd = jdAt(d, t); t += (mod(ra(jd) - lstAt(jd) + 12, 24) - 12) / SID; } return t; };
+    let t = near(transitHour(ra(jdAt(d, T0 + 12)), d));
+    if (t < T0) t = near(t + 24.84); else if (t >= T0 + 24) t = near(t - 24.84);
+    if (t >= T0 && t < T0 + 24 && moonAt(jdAt(d, t)).alt > MOON_HORIZON) MOON.transit[d] = t;
+  }
+}
+MOON.rise = crossings(MOON, MOON_HORIZON, 1);
+MOON.set = crossings(MOON, MOON_HORIZON, -1);
+// a line of the Moon's carried on to the edge of the chart where it runs out through one: it comes round about 50
+// minutes later each day, so the last day's point can stop well short of the edge
+function toEdges(r) {
+  if (r.length < 2) return r;
+  const out = r.slice(), [d0, t0] = r[0], [d1, t1] = r[1], [dm, tm] = r[r.length - 2], [dn, tn] = r[r.length - 1];
+  const m1 = (tn - tm) / (dn - dm), m0 = (t1 - t0) / (d1 - d0); // hours a day, at the end and at the start
+  if (m1 > 0 && tn + m1 > T1) out.push([dn + (T1 - tn) / m1, T1]);
+  else if (m1 < 0 && tn + m1 < T0) out.push([dn + (T0 - tn) / m1, T0]);
+  if (m0 > 0 && t0 - m0 < T0) out.unshift([d0 - (t0 - T0) / m0, T0]);
+  else if (m0 < 0 && t0 - m0 > T1) out.unshift([d0 - (t0 - T1) / m0, T1]);
+  return out;
+}
+MOON.lines = Object.fromEntries(KINDS.map(k => [k, runsOf(MOON[k], null, 3).map(toEdges)]));
+keepLines(MOON, 'moon');
+
+// fixed points of the sky, precessed from J2000 to the middle of the chart's nights
+function fixed(raH, decD) {
+  const [ra, dec] = Planets.precess(raH, decD, (JD0 + N / 2 - 2451545) / 365.25), x = Math.cos(dec * D2R) * Math.cos(ra * 15 * D2R), y = Math.cos(dec * D2R) * Math.sin(ra * 15 * D2R), z = Math.sin(dec * D2R);
+  const o = { ra, dec, alt: (d, t) => altOf(x, y, z, jdAt(d, t)), az: jd => azOf(ra, dec, jd) };
+  o.highest = 90 - Math.abs(LAT - dec);
+  o.transit = new Float64Array(N + 2).fill(NaN);
+  if (o.highest > HORIZON) for (let d = 1; d <= N; d++) o.transit[d] = transitHour(ra, d); // (none if it's never up)
+  return o;
+}
+// the centre of the Milky Way (Sagittarius A*), and the galactic pole on the side of the sky above the place: the plane
+// of the Milky Way stands upright, through the zenith, when that pole is on the horizon, and lies lowest when it's highest
+const GC = Object.assign(fixed(17 + 45 / 60 + 40.04 / 3600, -(29 + 0 / 60 + 28.1 / 3600)), { id: 'Galactic centre', color: TH.gc });
+GC.rise = crossings(GC, HORIZON, 1);
+GC.set = crossings(GC, HORIZON, -1);
+GC.lines = Object.fromEntries(KINDS.map(k => [k, runsOf(GC[k], drawnAt)]));
+keepLines(GC, 'mw-centre');
+// the anticentre, straight opposite the centre, and the Milky Way's north and south poles, the axis of its disc: points
+// of reference, as on the calendar, rising and setting at 0°. Each in its style's colour and word for it (and a dash,
+// where its colours are too alike to tell apart), or the calendar's green, blue and red.
+const POINT_LOOK = { anti: ['#45e67f', 'Green'], npole: ['#3f7bff', 'Blue'], spole: ['#ff3b4a', 'Red'], ...TH.points };
+const POINTS = [
+  ['mw-anticentre', 'Anticentre', 'anti', 5 + 45 / 60 + 40.04 / 3600, 29 + 28.1 / 3600, 'the anticentre, opposite the centre'],
+  ['mw-npole', 'N pole', 'npole', 12 + 51 / 60 + 26.28 / 3600, 27 + 7 / 60 + 41.7 / 3600, 'its north pole, the axis of its disc'],
+  ['mw-spole', 'S pole', 'spole', 51 / 60 + 26.28 / 3600, -(27 + 7 / 60 + 41.7 / 3600), 'its south pole, the axis of its disc'],
+].filter(([key]) => linesOn(key)).map(([key, id, look, ra, dec, what]) => {
+  const [color, word, dash] = POINT_LOOK[look], o = Object.assign(fixed(ra, dec), { key, id, color, word, dash, what });
+  if (o.highest <= 0) o.transit.fill(NaN);
+  o.rise = crossings(o, 0, 1);
+  o.set = crossings(o, 0, -1);
+  o.lines = Object.fromEntries(KINDS.map(k => [k, runsOf(o[k], drawnAt)]));
+  return keepLines(o, key);
+});
+const POLE = LAT >= 0 ? fixed(12 + 51 / 60 + 26.28 / 3600, 27 + 7 / 60 + 41.7 / 3600) : fixed(0 + 51 / 60 + 26.28 / 3600, -(27 + 7 / 60 + 41.7 / 3600));
+const TILT_MIN = 90 - POLE.highest; // the plane's smallest angle to the horizon
+const UPRIGHT = [1, -1].map(dir => {
+  const times = crossings(POLE, 0, dir), runs = runsOf(times, drawnAt);
+  // where the band meets the horizon, a right angle either side of the pole: named by compass point and bearing
+  const r = runs.find(r => r.length > 2), [d, t] = r ? r[r.length >> 1] : [1, 24], az = POLE.az(jdAt(d, t));
+  const C8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], name = a => C8[Math.round(mod(a, 360) / 45) % 8];
+  const ends = [az + 90, az - 90].map(a => mod(a, 360)).sort((a, b) => a - b).map(a => `${name(a)} ${Math.round(a)}°`);
+  return { runs, ends: ends.join('–'), text: `Milky Way upright ${ends.join('–')}` };
+});
+if (!shown('mw-plane.upright')) for (const u of UPRIGHT) u.runs = [];
+const LOWEST = shown('mw-plane.lowest') ? runsOf(POLE.transit, drawnAt) : [];
+
+// ---------- the sheet ----------
+const svg = document.getElementById('poster'), NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent = svg, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  parent.append(e);
+  return e;
+};
+const f2 = v => (Math.round(v * 100) / 100).toString();
+const INK = TH.ink, SOFT = TH.soft, SUMMER = TH.summer, SKY = TH.sky;
+const DAYFILL = TH.day || TH.paper, UNLIT = TH.unlit || INK; // the chart's daylight, behind daylight notes; a moon's dark side
+// text in one of the style's four roles: its font attributes at a size (w: 0 regular, 1 medium, 2 bold), and its letters
+const fontOf = (role, size, w = 0) => {
+  const r = TH.roles[role], s = size * (r.scale || 1);
+  return { 'font-family': r.family, 'font-size': f2(s), 'font-weight': r.w[w], 'font-style': r.style, 'letter-spacing': r.ls ? f2(r.ls * s) : null };
+};
+const caseOf = (role, text) => (TH.roles[role].upper ? String(text).toUpperCase() : String(text));
+const text = (parent, role, size, w, attrs, s) => el('text', { ...fontOf(role, size, w), ...attrs }, parent, caseOf(role, s));
+const clock = h => (TH.clock ? TH.clock(hm(h)) : hm(h));
+const nameOf = o => (TH.glyphs?.[o.id] ? `${TH.glyphs[o.id]} ${o.id}` : o.id);
+const rng = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+// the zone's name for its standard time (GMT, EST, …), or the offset from UTC
+const STD_NAME = (() => {
+  const d = Math.max(1, TZROW.findIndex((v, i) => i >= 1 && v === STD));
+  const n = new Intl.DateTimeFormat('en-US', { timeZone: PLACE.zone, timeZoneName: 'short' }).formatToParts(START + (d - 1) * DAY + 12 * 3.6e6).find(x => x.type === 'timeZoneName')?.value;
+  return n && !/^(GMT|UTC)[+-]/.test(n) ? n : `UTC${STD < 0 ? '−' : '+'}${Math.abs(STD)}`;
+})();
+const PLOT = { x: 42, y: 24, w: 336, h: 494 };
+const X = t => PLOT.x + (t - T0) / (T1 - T0) * PLOT.w, Y = d => PLOT.y + (d - 1) / N * PLOT.h, ROW = PLOT.h / N;
+const CXW = PLOT.w / ((T1 - T0) * 12); // five minutes across, the arcade style's pixel
+const qx = (x, f = Math.round) => PLOT.x + f((x - PLOT.x) / CXW) * CXW;
+// the style's fonts, every weight and style it uses loaded before anything is measured
+{
+  const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `https://fonts.googleapis.com/css2?${TH.fonts}&display=swap` });
+  await new Promise(ok => { link.onload = ok; link.onerror = ok; document.head.append(link); });
+  const specs = Object.values(TH.roles).flatMap(r => [...new Set(r.w)].map(w => [`${r.style || 'normal'} ${w} 10px ${r.family.split(',')[0]}`, 'Aa0']));
+  await Promise.all([...specs, ...(TH.loads || [])].map(([f, s]) => document.fonts.load(f, s)));
+  await document.fonts.ready;
+}
+document.body.style.background = TH.paper;
+el('rect', { x: 0, y: 0, width: 420, height: 594, fill: TH.paper });
+
+const defs = el('defs');
+const plotClip = el('clipPath', { id: 'plot' }, defs);
+el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h }, plotClip);
+// The styles' textures are drawn as shapes and lines, or as copies of one image: Chrome paints SVG patterns at this
+// scale far too slowly.
+// the engraver's hatching (the almagest): lines across a box at an angle, s apart, for clipping to a band
+function hatchLines(angle, s, b = { x: PLOT.x, y: PLOT.y, w: PLOT.w, h: PLOT.h }) {
+  const a = angle * D2R, ux = Math.cos(a), uy = Math.sin(a), cx = b.x + b.w / 2, cy = b.y + b.h / 2, R = Math.hypot(b.w, b.h) / 2;
+  let d = '';
+  for (let k = -R; k <= R; k += s) { const px = cx - uy * k, py = cy + ux * k; d += `M${f2(px - ux * R)} ${f2(py - uy * R)}L${f2(px + ux * R)} ${f2(py + uy * R)}`; }
+  return d;
+}
+const HATCH = [45, -45, 0, 90], HATCH_GAP = 0.72;
+// halftone dots (the riso): a screen at 45°, each dot as big as the ink it stands for, coverage(x, y) from 0 to 1;
+// drawn into the parent in strips, as small paths paint far faster than one huge one
+function halftone(parent, b, coverage, fill, pitch = 0.9) {
+  const q = pitch / Math.SQRT2;
+  let d = '';
+  for (let j = 0; j * q <= b.h; j++) {
+    for (let i = j % 2; i * q <= b.w; i += 2) {
+      const x = b.x + i * q, y = b.y + j * q, c = coverage(x, y);
+      if (c <= 0.01) continue;
+      const r = pitch * Math.sqrt(Math.min(c, 0.78) / Math.PI);
+      d += `M${f2(x - r)} ${f2(y)}a${f2(r)} ${f2(r)} 0 1 0 ${f2(2 * r)} 0a${f2(r)} ${f2(r)} 0 1 0 ${f2(-2 * r)} 0`;
+    }
+    if (d && (j % 8 === 7 || (j + 1) * q > b.h)) { el('path', { d, fill }, parent); d = ''; }
+  }
+}
+const inkOf = alt => (alt >= LEVELS[0] ? 0 : 0.1 + 0.65 * clamp((LEVELS[0] - alt) / (LEVELS[0] - LEVELS[3]), 0, 1) ** 0.85); // the riso twilight's ink, by the sun's depth
+// a texture tile repeated over a box, as copies of one image
+function tiles(href, size, b = { x: 0, y: 0, w: 420, h: 594 }, parent = svg) {
+  const id = `tile${defs.childElementCount}`, g = el('g', {}, parent);
+  el('image', { id, href, width: size, height: size }, defs);
+  for (let y = b.y; y < b.y + b.h - 0.01; y += size) for (let x = b.x; x < b.x + b.w - 0.01; x += size) el('use', { href: `#${id}`, x: f2(x), y: f2(y) }, g);
+  return g;
+}
+// the sky between two twilight levels as smooth shapes: each run of nights that reach the level, down its evening edge
+// and back up its morning edge
+// (in pixels, for the arcade: each night's edge straight down its row, on the five-minute grid)
+function bandPath(k) {
+  let d = '', run = [];
+  const flush = () => {
+    if (run.length) {
+      const pts = [];
+      if (TH.pixel) {
+        run.forEach(([dd, c]) => { const x = qx(X(Math.max(T0, c[0]))); pts.push([x, Y(dd)], [x, Y(dd + 1)]); });
+        for (let i = run.length - 1; i >= 0; i--) { const [dd, c] = run[i], x = qx(X(Math.min(T1, c[1]))); pts.push([x, Y(dd + 1)], [x, Y(dd)]); }
+      } else {
+        run.forEach(([dd, c], i) => { const x = X(Math.max(T0, c[0])); if (!i) pts.push([x, Y(dd)]); pts.push([x, Y(dd + 0.5)]); if (i === run.length - 1) pts.push([x, Y(dd + 1)]); });
+        for (let i = run.length - 1; i >= 0; i--) { const [dd, c] = run[i], x = X(Math.min(T1, c[1])); if (i === run.length - 1) pts.push([x, Y(dd + 1)]); pts.push([x, Y(dd + 0.5)]); if (!i) pts.push([x, Y(dd)]); }
+      }
+      d += 'M' + pts.map(p => p.map(f2).join(' ')).join('L') + 'Z';
+    }
+    run = [];
+  };
+  // each row's own night, then (midnight to midnight) the end of the night before and the start of the one after
+  for (const s of [0, -1, 1]) {
+    for (let dd = 1; dd <= N; dd++) {
+      const c = CROSS[k][dd + s], a = c && c[0] + 24 * s, b = c && c[1] + 24 * s;
+      if (c && b > T0 && a < T1) run.push([dd, [a, b]]); else flush();
+    }
+    flush();
+  }
+  return d;
+}
+const nightClip = el('clipPath', { id: 'night' }, defs);
+el('path', { d: bandPath(0) }, nightClip);
+// and the daylight, everything else
+el('path', { d: `M${PLOT.x} ${PLOT.y}h${PLOT.w}v${PLOT.h}h${-PLOT.w}Z${bandPath(0)}`, 'clip-rule': 'evenodd' }, el('clipPath', { id: 'day' }, defs));
+// a deeper shade of a colour (#hex, or rgb() or rgba() keeping its alpha), its lightness about halved: for a line
+// through the daylight, where the pale ones would be lost on the paper
+function deepen(c) {
+  const v = c.startsWith('#') ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : c.match(/[\d.]+/g).map(Number), a = v[3];
+  const [r, g, b] = v.slice(0, 3).map(u => u / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, k = mx - mn;
+  const h = !k ? 0 : mx === r ? mod((g - b) / k, 6) : mx === g ? (b - r) / k + 2 : (r - g) / k + 4, s = k ? k / (1 - Math.abs(2 * l - 1)) : 0;
+  const L = l * 0.55, C = (1 - Math.abs(2 * L - 1)) * Math.min(1, s * 1.1), x = C * (1 - Math.abs((h % 2) - 1)), m = L - C / 2;
+  const out = [[C, x, 0], [x, C, 0], [0, C, x], [0, x, C], [x, 0, C], [C, 0, x]][Math.floor(h) % 6].map(u => Math.round((u + m) * 255)).join(', ');
+  return a == null ? `rgb(${out})` : `rgba(${out}, ${a})`;
+}
+// right round the day, draw(colour, parent) twice: in the daylight with its colours deepened, then at night as they are
+// (without the atmosphere, it's night throughout)
+const dayNight = (draw, parent) => {
+  if (!ALLDAY || !ATMOS) return draw(c => c, parent);
+  draw(deepen, el('g', { 'clip-path': 'url(#day)' }, parent));
+  draw(c => c, el('g', { 'clip-path': 'url(#night)' }, parent));
+};
+
+const chart = el('g', { 'clip-path': 'url(#plot)' });
+// the sky: civil twilight out to full night (the almagest's hatching laid over its washes, so it deepens band by band)
+if (TH.day) el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h, fill: TH.day }, chart);
+// the mission's drafting paper: ruled every five minutes and every night
+const graphLines = (b, cw, rh) => { let d = ''; for (let x = b.x + cw; x < b.x + b.w - 0.01; x += cw) d += `M${f2(x)} ${f2(b.y)}V${f2(b.y + b.h)}`; for (let y = b.y + rh; y < b.y + b.h - 0.01; y += rh) d += `M${f2(b.x)} ${f2(y)}H${f2(b.x + b.w)}`; return d; };
+if (TH.graph) el('path', { d: graphLines(PLOT, CXW, ROW), stroke: TH.graph, 'stroke-width': 0.07, fill: 'none' }, chart);
+// right round the day, the Sun's height through the daylight: shaded smoothly, roughly as the sky looks, a soft sunset
+// glow at the horizon through rose and mauve into blue, then whiter as it climbs, and every 10° a contour as on a map (the 30° and 60° ones firmer), named here and there along
+// its length (once the lines are down, so the names can keep off them)
+const SUN_STOPS = TH.sunStops || [[0, [242, 178, 144]], [2, [232, 178, 162]], [4, [208, 180, 198]], [6.5, [178, 190, 222]], [10, [162, 197, 229]], [20, [186, 212, 236]], [35, [210, 227, 243]], [50, [234, 242, 250]], [65, [255, 255, 255]]];
+const sunRGB = alt => {
+  const i = SUN_STOPS.findIndex(([a]) => a >= alt);
+  if (i <= 0) return SUN_STOPS[i < 0 ? SUN_STOPS.length - 1 : 0][1];
+  const [a0, c0] = SUN_STOPS[i - 1], [a1, c1] = SUN_STOPS[i], f = (alt - a0) / (a1 - a0);
+  return c0.map((v, k) => Math.round(v + (c1[k] - v) * f));
+};
+const SUN_INK = TH.sunInk || ['rgba(84, 102, 124, 0.5)', 'rgba(72, 90, 112, 0.8)', '#4a5d73']; // a contour, a firmer one, a name
+// (the daylight shaded by the Sun's height is the atmosphere's, as on the calendar; its contours are the Sun's)
+const SUN_SHADE = TH.sunShade !== false && ATMOS, SUN_CONTOURS = shown('sun.contours');
+const SUN = (() => {
+  if (!ALLDAY || !(SUN_SHADE || SUN_CONTOURS)) return null;
+  const S = 12, cols = (T1 - T0) * S + 1, A = new Float32Array((N + 2) * cols), at = (d, i) => A[d * cols + i];
+  for (let d = 1; d <= N; d++) for (let i = 0; i < cols; i++) A[d * cols + i] = sunAlt(d, T0 + i / S);
+  // the shading: a pixel every five minutes of every row (the night left clear, for the twilight to paint over), drawn
+  // up four times as large, smoothed, so it stays smooth in print
+  const small = document.createElement('canvas');
+  small.width = cols; small.height = N;
+  const g = small.getContext('2d'), px = g.createImageData(cols, N);
+  for (let d = 1; d <= N; d++) for (let i = 0; i < cols; i++) {
+    const a = at(d, i), k = ((d - 1) * cols + i) * 4;
+    if (a < -4) continue; // a little way under the twilight, so its soft edge never shows
+    px.data.set(sunRGB(a), k);
+    px.data[k + 3] = 255;
+  }
+  g.putImageData(px, 0, 0);
+  const big = document.createElement('canvas'), G = big.getContext('2d');
+  big.width = cols * 4; big.height = N * 4;
+  G.imageSmoothingQuality = 'high';
+  G.drawImage(small, 0, 0, big.width, big.height);
+  if (SUN_SHADE) el('image', { href: big.toDataURL(), x: f2(X(T0 - 0.5 / S)), y: PLOT.y, width: f2(PLOT.w * cols / (cols - 1)), height: PLOT.h, preserveAspectRatio: 'none' }, chart);
+  // the contours, by marching squares over the grid of rows' middles and five-minute steps
+  const levels = [];
+  for (let L = 10; SUN_CONTOURS && L < 90; L += 10) {
+    let d = '';
+    for (let r = 1; r < N; r++) for (let i = 0; i < cols - 1; i++) {
+      const a = at(r, i) - L, b = at(r, i + 1) - L, c = at(r + 1, i + 1) - L, e = at(r + 1, i) - L; // corners: top left, top right, bottom right, bottom left
+      const k = (a > 0) | ((b > 0) << 1) | ((c > 0) << 2) | ((e > 0) << 3);
+      if (k === 0 || k === 15) continue;
+      const t = T0 + i / S, y = r + 0.5, dt = 1 / S;
+      const P = { T: [t + dt * a / (a - b), y], R: [t + dt, y + b / (b - c)], B: [t + dt * e / (e - c), y + 1], L: [t, y + a / (a - e)] };
+      const up = (a + b + c + e) / 4 > 0; // for a saddle: is the middle above?
+      const pairs = { 1: ['LT'], 2: ['TR'], 3: ['LR'], 4: ['RB'], 5: up ? ['TR', 'BL'] : ['LT', 'RB'], 6: ['TB'], 7: ['LB'], 8: ['BL'], 9: ['TB'],
+        10: up ? ['LT', 'RB'] : ['TR', 'BL'], 11: ['RB'], 12: ['LR'], 13: ['TR'], 14: ['LT'] }[k];
+      for (const [p, q] of pairs) d += `M${f2(X(P[p][0]))} ${f2(Y(P[p][1]))}L${f2(X(P[q][0]))} ${f2(Y(P[q][1]))}`;
+    }
+    if (d) { el('path', { d, stroke: SUN_INK[L % 30 ? 0 : 1], 'stroke-width': L % 30 ? 0.16 : 0.24, fill: 'none', 'stroke-linecap': 'round' }, chart); levels.push(L); }
+  }
+  // where a name might go: wherever a row crosses a contour, every 3 rows (staggered level by level), and the way it runs
+  const marks = [];
+  for (const L of levels) for (let d = 2 + (L / 10 * 5) % 9; d < N; d += 9) for (let i = 0; i < cols - 1; i++) {
+    const a = at(d, i) - L, b = at(d, i + 1) - L;
+    if ((a > 0) === (b > 0)) continue;
+    const t = T0 + (i + a / (a - b)) / S, At = (b - a) * S, Ad = (at(d + 1, i) - at(d - 1, i)) / 2;
+    let ang = Math.atan2(-At * ROW, Ad * PLOT.w / (T1 - T0)) * R2D;
+    if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+    marks.push({ L, x: X(t), y: Y(d + 0.5), ang });
+  }
+  return { marks };
+})();
+if (TH.pixel) {
+  // the arcade's: a pixel every five minutes of every night, the twilight levels dithered into each other and the
+  // moonlight dithered over the dark; a few dim stars
+  const cols = (T1 - T0) * 12, K = 6, c = document.createElement('canvas');
+  c.width = cols * K; c.height = N * K;
+  const g = c.getContext('2d'), BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], pal = [TH.day, SKY[3], SKY[2], SKY[1], SKY[0]];
+  for (let d = 1; d <= N; d++) for (let i = 0; i < cols; i++) {
+    const t = T0 + (i + 0.5) / 12, b = (BAYER[(d % 4) * 4 + (i % 4)] + 0.5) / 16, alt = sunAlt(d, t) + (b - 0.5) * TH.pixel.dither;
+    let lv = 0;
+    for (const L of LEVELS) if (alt < L) lv++;
+    const seen = ATMOS ? lv : 4; // (without the atmosphere, night throughout)
+    let col = pal[seen];
+    if (MOONLIGHT && lv >= 3) { const v = moonLight(moonAt(jdAt(d, t))); if (v > 0 && 0.9 * v ** 1.4 > b) col = TH.pixel.moonlit[seen - 3]; }
+    g.fillStyle = col; g.fillRect(i * K, (d - 1) * K, K, K);
+  }
+  el('image', { href: c.toDataURL(), x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h, preserveAspectRatio: 'none', style: 'image-rendering: pixelated' }, chart);
+  const rnd = rng(42), s = 0.36;
+  let stars = '';
+  for (let i = 0; i < 2200; i++) {
+    const d = 1 + Math.floor(rnd() * N), t = T0 + rnd() * (T1 - T0);
+    if (sunAlt(d, t) < -18 && (!MOONLIGHT || moonLight(moonAt(jdAt(d, t))) < 0.05)) stars += `M${f2(Math.round(X(t) / s) * s)} ${f2(Y(d + 0.5))}h${s}`;
+  }
+  el('path', { d: stars, stroke: TH.pixel.star, 'stroke-width': s, opacity: 0.8 }, chart);
+} else {
+  // (without the atmosphere, night throughout)
+  if (!ATMOS) el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h, fill: SKY[0] }, chart);
+  else if (TH.halftone) {
+    // the riso's twilight in dots of the night's ink, bigger as the sun sinks deeper, then the night solid
+    halftone(chart, PLOT, (x, y) => { const alt = sunAlt(clamp(Math.floor(1 + (y - PLOT.y) / ROW), 1, N), T0 + (x - PLOT.x) / PLOT.w * (T1 - T0)); return alt < LEVELS[3] ? 0 : inkOf(alt); }, SKY[0]);
+    el('path', { d: bandPath(3), fill: SKY[0] }, chart);
+  } else SKY.slice().reverse().forEach((c, i) => el('path', { d: bandPath(i), fill: c }, chart));
+  // the toner-saver's: each level's edge drawn fine over its whisper of a fill
+  if (TH.outline && ATMOS) TH.outline.forEach(([stroke, w, dash], i) => el('path', { d: bandPath(i), fill: 'none', stroke, 'stroke-width': w, 'stroke-dasharray': dash }, chart));
+  if (TH.hatch) for (let i = 0; i < 4; i++) {
+    el('path', { d: ATMOS ? bandPath(i) : `M${PLOT.x} ${PLOT.y}h${PLOT.w}v${PLOT.h}h${-PLOT.w}Z` }, el('clipPath', { id: `band${i}` }, defs));
+    el('path', { d: hatchLines(HATCH[i], HATCH_GAP), stroke: TH.hatch, 'stroke-width': 0.1, fill: 'none', 'clip-path': `url(#band${i})` }, chart);
+  }
+  // moonlight, from a small image sampled every five minutes, each night three pixel rows tall so smoothing never mixes
+  // nights (none for the toner-saver). As on the calendar: at night; right round the day, in the daylight too, in a
+  // deeper shade and fainter; without the atmosphere, the same throughout.
+  if (TH.moonlight && MOONLIGHT) {
+    const cols = (T1 - T0) * 12 + 1, [mr, mg, mb, ma] = TH.moonlight, V = new Float32Array(N * cols);
+    for (let d = 1; d <= N; d++) for (let i = 0; i < cols; i++) V[(d - 1) * cols + i] = moonLight(moonAt(jdAt(d, T0 + i / 12)));
+    const image = (rgb, a, clip) => {
+      const c = document.createElement('canvas');
+      c.width = cols; c.height = N * 3;
+      const g = c.getContext('2d'), img = g.createImageData(cols, c.height);
+      for (let d = 1; d <= N; d++) for (let i = 0; i < cols; i++) {
+        const v = V[(d - 1) * cols + i];
+        for (let r = 0; r < 3; r++) { const k = ((3 * (d - 1) + r) * cols + i) * 4; img.data.set(rgb, k); img.data[k + 3] = Math.round(255 * a * v ** 1.6); }
+      }
+      g.putImageData(img, 0, 0);
+      el('image', { href: c.toDataURL(), x: X(T0 - 0.5 / 12), y: PLOT.y, width: PLOT.w * cols / (cols - 1), height: PLOT.h, preserveAspectRatio: 'none', 'clip-path': clip }, chart);
+    };
+    if (ALLDAY && ATMOS) image(deepen(`rgb(${mr}, ${mg}, ${mb})`).match(/\d+/g).map(Number), ma * 0.6, 'url(#day)');
+    image([mr, mg, mb], ma, ALLDAY && !ATMOS ? null : 'url(#night)');
+  }
+}
+// the grid: every hour, midnight brighter; the first of each month, and each week faintly. A night's row is the evening
+// of its date and the morning of the next, so a date's line steps up a row at midnight: on the left it starts the
+// evening of the date, on the right the morning (as the dates down each side are).
+const grid = el('g', { fill: 'none' }, chart);
+let gd = '', gm = '';
+for (let h = T0 + 1; h < T1; h++) (h === 24 ? null : gd += `M${f2(X(h))} ${PLOT.y}V${PLOT.y + PLOT.h}`);
+if (shown('gridHours')) {
+  el('path', { d: gd, stroke: TH.grid[0], 'stroke-width': 0.2 }, grid);
+  el('path', { d: `M${f2(X(24))} ${PLOT.y}V${PLOT.y + PLOT.h}`, stroke: TH.grid[1], 'stroke-width': 0.3 }, grid);
+}
+let gw = '';
+for (let d = 2; d <= N + 1; d++) {
+  const dom = rowDate(d).getUTCDate(), eve = d <= N, morn = d >= 3;
+  if (dom !== 1 && !(dom % 7 === 1 && dom < 29)) continue;
+  if (ONE_DATE) { if (eve) (dom === 1 ? (gm += `M${PLOT.x} ${f2(Y(d))}H${PLOT.x + PLOT.w}`) : (gw += `M${PLOT.x} ${f2(Y(d))}H${PLOT.x + PLOT.w}`)); continue; } // a row is one date
+  const seg = `M${eve ? PLOT.x : f2(X(24))} ${f2(Y(eve ? d : d - 1))}` + (eve ? `H${f2(X(24))}` : '') + (eve && morn ? `V${f2(Y(d - 1))}` : '') + (morn ? `H${PLOT.x + PLOT.w}` : '');
+  if (dom === 1) gm += seg; else gw += seg;
+}
+if (shown('gridDates')) {
+  el('path', { d: gw, stroke: TH.grid[2], 'stroke-width': 0.15 }, grid);
+  el('path', { d: gm, stroke: TH.grid[3], 'stroke-width': 0.25 }, grid);
+}
+// the solstices and equinoxes at their exact moments (seasonJDE, in astro.js), each on the night it falls in; one in the day between the chart's ends (9 am to 4 pm) goes on the nearer night, at that end
+const SEASONS = [];
+for (let y = new Date(START).getUTCFullYear(); y <= new Date(END).getUTCFullYear(); y++) SEASON_NAMES.forEach((name, k) => {
+  const jd = seasonJDE(y, k) - DT, u = (jd - JD0) * 24 + STD, d0 = Math.floor((u - T0) / 24) + 1, t0 = u - (d0 - 1) * 24;
+  let d = d0, t = t0, pinned = 0;
+  if (t0 > T1) { if (t0 - T1 < T0 + 24 - t0) { t = T1; pinned = 1; } else { d = d0 + 1; t = T0; pinned = -1; } }
+  if (d < 1 || d > N) return;
+  // the date and time on the clocks there
+  const ms = Math.round((jd - 2440587.5) * DAY / 6e4) * 6e4, at = new Date(ms + zoneOffset(ms) * 3.6e6);
+  SEASONS.push({ d, t, pinned, name, at: `${at.getUTCDate()} ${MON[at.getUTCMonth()]} ${clock(at.getUTCHours() + at.getUTCMinutes() / 60)}` });
+});
+if (shown('seasons')) el('path', { d: SEASONS.map(({ d }) => `M${PLOT.x} ${f2(Y(d + 0.5))}H${PLOT.x + PLOT.w}`).join(''), stroke: TH.season, 'stroke-width': 0.25, 'stroke-dasharray': '1.6 1', fill: 'none' }, chart);
+
+// lines: a polyline through the runs, or chevrons spaced evenly along them, pointing up (rising) or down (setting)
+// arc lengths along a run as drawn, for spacing chevrons and names, and cutting the gaps the names sit in
+function track(r) {
+  const pts = r.map(([d, t]) => [X(t), Y(d + 0.5)]), cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, cum, total: cum[cum.length - 1] };
+}
+function pointAt(tr, s) {
+  let i = 1;
+  while (i < tr.cum.length - 1 && tr.cum[i] < s) i++;
+  const a = tr.pts[i - 1], b = tr.pts[i], f = clamp((s - tr.cum[i - 1]) / ((tr.cum[i] - tr.cum[i - 1]) || 1), 0, 1);
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+}
+// the stretch of a run from arc length a to b, as points
+function slice(tr, a, b) {
+  const out = [pointAt(tr, a)];
+  tr.cum.forEach((c, i) => { if (c > a && c < b) out.push(tr.pts[i]); });
+  out.push(pointAt(tr, b));
+  return out;
+}
+const pathOf = pts => 'M' + pts.map(p => `${f2(p[0])} ${f2(p[1])}`).join('L');
+const inGap = (gaps, s, pad = 0) => gaps.some(([a, b]) => s > a - pad && s < b + pad);
+// a line through the runs, leaving out the gaps (arc-length intervals, a list per run) where names sit. In pixels (the
+// arcade) it's a bar along each night's row, as wide as the line moves across it, on the five-minute grid; `every`
+// keeps one row in so many, for a dotted line.
+function polyline(runs, gaps = [], every = 1) {
+  let out = '';
+  if (TH.pixel) {
+    runs.forEach((r, k) => {
+      const tr = track(r), g = gaps[k] || [], p = tr.pts;
+      p.forEach(([x, y], i) => {
+        if (inGap(g, tr.cum[i], 0.8) || Math.round(r[i][0]) % every) return;
+        const a = i ? (p[i - 1][0] + x) / 2 : x, b = i < p.length - 1 ? (p[i + 1][0] + x) / 2 : x;
+        const l = qx(Math.min(a, b), Math.floor);
+        let rr = qx(Math.max(a, b), Math.ceil);
+        if (rr - l < CXW / 2) rr = l + CXW;
+        out += `M${f2(l)} ${f2(y)}H${f2(rr)}`;
+      });
+    });
+    return out;
+  }
+  runs.forEach((r, k) => {
+    const tr = track(r);
+    let s = 0;
+    for (const [a, b] of [...(gaps[k] || []).slice().sort((p, q) => p[0] - q[0]), [tr.total, tr.total]]) { if (a > s) out += pathOf(slice(tr, s, a)); s = Math.max(s, b); }
+  });
+  return out;
+}
+// chevrons spaced evenly along the runs, pointing up (rising, dir -1) or down (setting, dir 1), none in the gaps or
+// where skip(x, y) says
+function chevrons(runs, dir, { gap = 2, w = 0.7, h = 0.38, skip } = {}, gaps = []) {
+  let out = '';
+  runs.forEach((r, k) => {
+    const g = gaps[k] || [];
+    let px = 0, py = 0, next = gap / 2, run = 0;
+    r.forEach(([d, t], i) => {
+      const x = X(t), y = Y(d + 0.5);
+      if (i) {
+        const len = Math.hypot(x - px, y - py);
+        for (; next <= len; next += gap) {
+          if (inGap(g, run + next, 0.5)) continue;
+          const f = next / len, cx = px + (x - px) * f, cy = py + (y - py) * f;
+          if (skip && skip(cx, cy)) continue;
+          if (TH.pixel) {
+            // a little pixel arrowhead, one pixel over three, in its night's row (stroked as wide as a pixel)
+            const s = PIX, x0 = Math.round(cx / s) * s, yc = PLOT.y + (Math.floor((cy - PLOT.y) / ROW) + 0.5) * ROW;
+            out += `M${f2(x0 - s / 2)} ${f2(yc + dir * s / 2)}h${f2(s)}M${f2(x0 - 1.5 * s)} ${f2(yc - dir * s / 2)}h${f2(3 * s)}`;
+          } else out += `M${f2(cx - w)} ${f2(cy - h * dir)}L${f2(cx)} ${f2(cy + h * dir)}L${f2(cx + w)} ${f2(cy - h * dir)}`;
+        }
+        next -= len; run += len;
+      }
+      px = x; py = y;
+    });
+  });
+  return out;
+}
+// in pixels: a sprite's pixel, a line's height, and square ends
+const MOON_DAY = ALLDAY ? TH.moonDayAll || TH.moonDay : TH.moonDay;
+const PIX = 0.42, CAP = TH.pixel ? 'butt' : 'round', LW = w => (TH.pixel ? Math.max(w, ROW * 0.52) : w), CW = w => (TH.pixel ? PIX : w);
+const lineGroup = (o, { lw = 0.45, cw = 0.3, chev, opacity = 1, parent = chart, edge } = {}) => {
+  lw = LW(lw); cw = CW(cw);
+  const g = el('g', { fill: 'none', 'stroke-linecap': CAP, 'stroke-linejoin': 'round', opacity }, parent);
+  const draw = (stroke, extra) => {
+    el('path', { d: polyline(o.lines.transit), stroke, 'stroke-width': lw + extra }, g);
+    el('path', { d: chevrons(o.lines.rise, -1, chev), stroke, 'stroke-width': cw + extra }, g);
+    el('path', { d: chevrons(o.lines.set, 1, chev), stroke, 'stroke-width': cw + extra }, g);
+  };
+  if (edge) draw(edge, 0.4);
+  draw(o.color, 0);
+  return g;
+};
+// the Milky Way's plane, overhead as a soft band (its fine centre line, and the dotted line where it's lowest, come
+// later, broken for their names; its centre's lines go with the planets', named)
+dayNight((col, parent) => {
+  const g = el('g', { fill: 'none', 'stroke-linecap': CAP }, parent);
+  for (const u of UPRIGHT) el('path', { d: polyline(u.runs), stroke: col(`rgba(${TH.mw}, ${col === deepen ? 0.12 : 0.22})`), 'stroke-width': 2.4 }, g);
+}, chart);
+
+// ---------- names and notes on the chart, never overlapping each other or crossing a line ----------
+const labels = el('g'), placed = [];
+const NAME_FS = 2.3;
+function measure(s, role, size, w = 1) {
+  const t = text(svg, role, size, w, { x: -100, y: -100 }, s), len = t.getComputedTextLength();
+  t.remove();
+  return len;
+}
+const free = b => b.x >= PLOT.x + 0.5 && b.x + b.w <= PLOT.x + PLOT.w - 0.5 && b.y >= PLOT.y + 0.5 && b.y + b.h <= PLOT.y + PLOT.h - 0.5
+  && !placed.some(p => b.x < p.x + p.w + 0.6 && p.x < b.x + b.w + 0.6 && b.y < p.y + p.h + 0.4 && p.y < b.y + b.h + 0.4);
+// a note at one end of a line, in the daylight there: dark text with a white halo; above the line, or below it or
+// slid a little along it if something is already there
+const halo = (stroke, width) => ({ stroke, 'stroke-width': width, 'stroke-linejoin': 'round', 'paint-order': 'stroke' });
+// a note's colours: in the daylight as it's given, haloed with the daylight; without the atmosphere, on a dark night
+// sky, light over a dark halo
+const DARK_SKY = (([r, g, b]) => r * 0.3 + g * 0.59 + b * 0.11 < 128)(SKY[0].match(/[\da-f]{2}/gi).slice(0, 3).map(h => parseInt(h, 16)));
+const noteInk = (color, width) => (ATMOS || !DARK_SKY ? { fill: color, ...halo(DAYFILL, width) } : { fill: color === SUMMER ? TH.summerDark : TH.lit, ...halo(TH.darkHalo, width) });
+const edgeNote = (x, y, s, color, anchor) => {
+  const w = measure(s, 'num', 2.1), dir = anchor === 'end' ? -1 : 1, box = (x0, yy) => ({ x: x0 - 0.4, y: yy - 2.2, w: w + 0.8, h: 2.8 });
+  // above the line at its end, else below it, else a little way along, above then below
+  let x0 = anchor === 'end' ? x - w : x, found = false;
+  for (let i = 0; i < 8 && !found; i++) for (const yy of [y, y + 3.4]) if (!found && free(box(x0 + dir * 2 * i, yy))) { x0 += dir * 2 * i; x += dir * 2 * i; y = yy; found = true; }
+  placed.push(box(x0, y));
+  text(labels, 'num', 2.1, 1, { x, y, 'text-anchor': anchor, ...noteInk(color, 0.7) }, s);
+  return x0 + w;
+};
+// the Moon's phases (new, first quarter, full, last quarter) at their exact moments, on their nights, as on the
+// calendar. One that falls in the day between the chart's ends (9 am to 4 pm) sits at the nearer end, with its time
+// beside it.
+const PHASE_MARKS = [];
+for (const [q, list] of [[0, NEW], [1, FIRST], [2, FULL], [3, LAST]]) for (const { jd } of list) {
+  const u = (jd - JD0) * 24 + STD, d0 = Math.floor((u - T0) / 24) + 1, t0 = u - (d0 - 1) * 24, at = clock(t0 + dstOf(d0));
+  let d = d0, t = t0, pinned = 0;
+  if (t0 > T1) { if (t0 - T1 < T0 + 24 - t0) { t = T1; pinned = 1; } else { d = d0 + 1; t = T0; pinned = -1; } }
+  if (d < 1 || d > N) continue;
+  const r = 1.35, x = pinned > 0 ? X(T1) - r - 0.4 : pinned < 0 ? X(T0) + r + 0.4 : X(t), y = Y(d + 0.5);
+  PHASE_MARKS.push({ q, x, y, r, pinned, at, day: !!pinned || !atNight(d, t) });
+  placed.push({ x: x - r - 0.3, y: y - r - 0.3, w: 2 * r + 0.6, h: 2 * r + 0.6 });
+  if (pinned && LABELS) { const w = measure(at, 'num', 1.95), tx = x - pinned * (r + 0.8); placed.push({ x: pinned > 0 ? tx - w - 0.3 : tx - 0.3, y: y - 1.3, w: w + 0.6, h: 2.6 }); }
+}
+// the solstices' and equinoxes' moments: a little diamond on their lines (one in the day at the nearer end)
+const SEASON_MARKS = (shown('seasons') ? SEASONS : []).map(({ d, t, pinned }) => {
+  const r = 1.05, x = pinned > 0 ? X(T1) - r - 0.4 : pinned < 0 ? X(T0) + r + 0.4 : X(t), y = clamp(Y(d + 0.5), PLOT.y + r + 0.2, PLOT.y + PLOT.h - r - 0.2);
+  placed.push({ x: x - r - 0.3, y: y - r - 0.3, w: 2 * r + 0.6, h: 2 * r + 0.6 });
+  return { x, y, r };
+});
+
+// summer time: a lilac bar beside the dates; where the clocks change, a faint dashed lilac line across the chart like
+// the solstices', a note at its left end, and the clock's time (an hour on from the ruler's) written up each hour line
+// on the summer side, lilac on the dark
+for (const [d0, d1, off] of SUMMER_ON ? DST_SPANS : []) {
+  el('rect', { x: PLOT.x - 1.6, y: f2(Y(d0)), width: 0.9, height: f2(Y(d1 + 1) - Y(d0)), fill: SUMMER });
+  for (const [d, note, into] of [[d0, `clocks go forward ${off} h · ${dateText(d0)}`, 1], [d1 + 1, `clocks go back · ${dateText(d1 + 1)}`, -1]]) {
+    if (d <= 1 || d > N) continue; // the chart starts or ends in summer time: no change there
+    const y = Y(d);
+    el('path', { d: `M${PLOT.x} ${f2(y)}H${PLOT.x + PLOT.w}`, stroke: TH.summerLine, 'stroke-width': 0.25, 'stroke-dasharray': '1.6 1', fill: 'none' }, chart);
+    if (!LABELS) continue; // (the notes and the clock's times go with the names)
+    // (midnight to midnight, or 3 am to 10 pm, both ends are night: the note goes at noon, in the daylight)
+    const noteX = ONE_DATE ? X(12) + 1.5 : PLOT.x + 1.5, noteEnd = edgeNote(noteX, y - 1, note, SUMMER, 'start');
+    for (let h = T0 + 1; h < T1; h++) {
+      const txt = clock(h + off), len = measure(txt, 'num', 1.95), x = X(h), cy = y + into * (len / 2 + 1.4);
+      if (x > noteX - 3 && x < noteEnd + 3) continue;
+      const dark = atNight(clamp(Math.floor(1 + (cy - PLOT.y) / ROW), 1, N), h);
+      placed.push({ x: x - 1.3, y: cy - len / 2 - 0.5, w: 2.6, h: len + 1 });
+      text(labels, 'num', 1.95, 1, { transform: `translate(${f2(x)} ${f2(cy)}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        fill: dark ? TH.summerDark : SUMMER, ...halo(dark ? TH.darkHalo : DAYFILL, 0.6) }, txt);
+    }
+  }
+}
+// the solstices and equinoxes, named at the right-hand end of their dashed lines (midnight to midnight, just before
+// noon, in the daylight), with the date and time below
+// (both above it on the last night or so, where there's no room below)
+for (const { d, name, at } of shown('seasons') && LABELS ? SEASONS : []) {
+  const x = ONE_DATE ? X(12) - 1.5 : PLOT.x + PLOT.w - 1.5, y = Y(d + 0.5) - 1, low = y + 3.4 + 0.6 > PLOT.y + PLOT.h - 0.5;
+  edgeNote(x, low ? y - 3.4 : y, name, SOFT, 'end');
+  edgeNote(x, low ? y : y + 3.4, at, SOFT, 'end');
+}
+// the hours again in the daylight: written up each hour line where it meets sunset or sunrise, just outside the night,
+// as the clock shows them (lilac in summer, unless summer time is off); not where the line only grazes the daylight.
+// They go with the hour lines, and need the atmosphere's daylight.
+if (ATMOS && shown('gridHours')) {
+  const isDay = (d, h) => !atNight(clamp(d, 1, N), h);
+  for (let h = T0 + 1; h < T1; h++) {
+    let last = -Infinity;
+    for (let d = 1; d < N; d++) {
+      const above = isDay(d, h);
+      if (above === isDay(d + 1, h)) continue;
+      const row = above ? d : d + 1, off = SUMMER_ON ? dstOf(row) : 0, txt = clock(h + off), len = measure(txt, 'num', 1.95);
+      const y = Y(d + 1) + (above ? -1 : 1) * (len / 2 + 1.5), box = { x: X(h) - 1.3, y: y - len / 2 - 1, w: 2.6, h: len + 2 };
+      let day = true;
+      for (let r = Math.floor(1 + (box.y - PLOT.y) / ROW); r <= Math.floor(1 + (box.y + box.h - PLOT.y) / ROW); r++) if (!isDay(r, h)) day = false;
+      if (!day || Math.abs(y - last) < 12 || !free(box)) continue;
+      placed.push(box); last = y;
+      text(labels, 'num', 1.95, 1, { transform: `translate(${f2(X(h))} ${f2(y)}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        fill: off ? SUMMER : SOFT, ...halo(DAYFILL, 0.6) }, txt);
+    }
+  }
+}
+// every line on the chart as short segments in a grid, so a name can be kept off the lines that would cross it; the
+// soft Milky Way band counts with its width
+const OBST = new Map(), CELL = 8;
+function obstacle(x1, y1, x2, y2, id, pad = 0) {
+  const sg = { x1, y1, x2, y2, id, pad };
+  for (let cx = Math.floor((Math.min(x1, x2) - pad) / CELL); cx <= Math.floor((Math.max(x1, x2) + pad) / CELL); cx++)
+    for (let cy = Math.floor((Math.min(y1, y2) - pad) / CELL); cy <= Math.floor((Math.max(y1, y2) + pad) / CELL); cy++) {
+      const k = cx * 1000 + cy;
+      if (!OBST.has(k)) OBST.set(k, []);
+      OBST.get(k).push(sg);
+    }
+}
+const runObstacles = (runs, id, pad) => runs.forEach((r, k) => { const tr = track(r); for (let i = 1; i < tr.pts.length; i++) obstacle(...tr.pts[i - 1], ...tr.pts[i], `${id}:${k}`, pad); });
+for (const o of PLANETS) for (const kind of KINDS) runObstacles(o.lines[kind], `${o.id}:${kind}`, 0);
+for (const kind of KINDS) runObstacles(GC.lines[kind], `gc:${kind}`, 0);
+runObstacles(MOON.lines.transit, 'moon:transit', 0.2); // not its sparse chevrons: those under a name are left out
+UPRIGHT.forEach((u, j) => runObstacles(u.runs, `upright${j}:transit`, 1.2));
+runObstacles(LOWEST, 'lowest:transit', 0.3);
+for (const o of POINTS) for (const kind of KINDS) runObstacles(o.lines[kind], `${o.key}:${kind}`, 0);
+const distSeg = (px, py, sg) => {
+  const vx = sg.x2 - sg.x1, vy = sg.y2 - sg.y1, u = clamp(((px - sg.x1) * vx + (py - sg.y1) * vy) / (vx * vx + vy * vy || 1), 0, 1);
+  return Math.hypot(sg.x1 + u * vx - px, sg.y1 + u * vy - py);
+};
+// does any line but the name's own come within reach of the stretch it would sit on?
+function crossed(seg, own, reach = 1.5) {
+  for (let i = 1; i < seg.length; i++) {
+    const [ax, ay] = seg[i - 1], [bx, by] = seg[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.7));
+    for (let j = 0; j <= n; j++) {
+      const px = ax + (bx - ax) * j / n, py = ay + (by - ay) * j / n, gx = Math.floor(px / CELL), gy = Math.floor(py / CELL);
+      for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cy = gy - 1; cy <= gy + 1; cy++)
+        for (const sg of OBST.get(cx * 1000 + cy) || []) if (sg.id !== own && distSeg(px, py, sg) < reach + sg.pad) return true;
+    }
+  }
+  return false;
+}
+// names set into the lines every so often, like the heights on a map's contours: the name follows the line, which
+// breaks around it: 'Saturn' on the highest line, 'Saturn Rise' and 'Saturn Set' on the others. Only where the line is
+// fairly straight and nothing crosses it, nudged along the line until it finds such a place.
+const names = [], NUDGE = [0];
+for (let k = 4; k <= 64; k += 4) NUDGE.push(k, -k);
+// texts: the name, then shorter ones to fall back on where it won't fit
+function nameGaps(o, kind, base, id, shorter = []) {
+  if (!LABELS) return o.lines[kind].map(() => []);
+  const texts = [kind === 'transit' ? base : `${base} ${kind === 'rise' ? 'Rise' : 'Set'}`, ...shorter].map(s => ({ text: caseOf('name', s), half: measure(s, 'name', NAME_FS) / 2 + 1 })), every = 130;
+  return o.lines[kind].map((r, ri) => {
+    const tr = track(r), gaps = [];
+    const n = Math.max(1, Math.round(tr.total / every)), step = tr.total / n;
+    for (let i = 0; i < n; i++) {
+      let done = false;
+      for (const { text, half } of texts) {
+        if (done || tr.total < 2 * half + 8) continue;
+        for (const ds of NUDGE) {
+          const sc = step * (i + 0.5) + ds;
+          if (sc - half < 3 || sc + half > tr.total - 3 || inGap(gaps, sc, 2 * half + 20)) continue;
+          const seg = slice(tr, sc - half, sc + half), k = seg.length - 1;
+          const turn = Math.atan2(seg[k][1] - seg[k - 1][1], seg[k][0] - seg[k - 1][0]) - Math.atan2(seg[1][1] - seg[0][1], seg[1][0] - seg[0][0]);
+          if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 0.35) continue;
+          const xs = seg.map(p => p[0]), ys = seg.map(p => p[1]), m = 1.2;
+          const b = { x: Math.min(...xs) - m, y: Math.min(...ys) - m, w: Math.max(...xs) - Math.min(...xs) + 2 * m, h: Math.max(...ys) - Math.min(...ys) + 2 * m };
+          if (!free(b) || crossed(seg, `${id}:${kind}:${ri}`)) continue;
+          placed.push(b); gaps.push([sc - half, sc + half]); names.push({ o, seg, text });
+          done = true;
+          break;
+        }
+      }
+    }
+    return gaps;
+  });
+}
+// the Sun's contours named: a few times each, spread along it, wherever there's room off the lines
+if (SUN && LABELS) {
+  const byLevel = {};
+  for (const m of SUN.marks) (byLevel[m.L] ||= []).push(m);
+  for (const [L, ms] of Object.entries(byLevel)) {
+    const s = `${L}°`, w = measure(s, 'num', 1.8, 1) + 0.8, h = 2, done = [];
+    // try them in an order that spreads them out: every so many marks first, then the ones between
+    const order = ms.map((m, i) => [m, (i * 7) % ms.length]).sort((p, q) => p[1] - q[1]).map(p => p[0]);
+    for (const m of order) {
+      if (done.length >= 14 || done.some(o => Math.hypot(o.x - m.x, o.y - m.y) < 45)) continue;
+      const c = Math.cos(m.ang * D2R), sn = Math.sin(m.ang * D2R), bw = Math.abs(w * c) + Math.abs(h * sn), bh = Math.abs(w * sn) + Math.abs(h * c);
+      const box = { x: m.x - bw / 2, y: m.y - bh / 2, w: bw, h: bh };
+      if (!free(box) || crossed([[m.x - w / 2 * c, m.y - w / 2 * sn], [m.x + w / 2 * c, m.y + w / 2 * sn]], 'sun', 1)) continue;
+      placed.push(box); done.push(m);
+      text(labels, 'num', 1.8, 1, { transform: `translate(${f2(m.x)} ${f2(m.y)}) rotate(${f2(m.ang)})`, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SUN_INK[2], ...halo(`rgb(${sunRGB(+L)})`, 0.7) }, s);
+    }
+  }
+}
+const CHEV = { gap: 3.4 }; // the planets' and the galactic centre's chevrons
+const GAPS = PLANETS.map(o => Object.fromEntries(KINDS.map(k => [k, nameGaps(o, k, nameOf(o), o.id)])));
+const GC_GAPS = Object.fromEntries(KINDS.map(k => [k, nameGaps(GC, k, 'Galactic Centre', 'gc')]));
+const POINT_GAPS = POINTS.map(o => Object.fromEntries(KINDS.map(k => [k, nameGaps(o, k, o.id, o.key)])));
+// the upright Milky Way, named with where it meets the horizon, on the fine line down the middle of its band
+// (and lowest, with its tilt), as the calendar names them
+const UP_GAPS = UPRIGHT.map((u, j) => nameGaps({ color: `rgb(${TH.mw})`, lines: { transit: u.runs } }, 'transit', `Milky Way upright ${u.ends}`, `upright${j}`, [`Milky Way ${u.ends}`, u.ends]));
+dayNight((col, parent) => UPRIGHT.forEach((u, j) => el('path', { d: polyline(u.runs, UP_GAPS[j]), stroke: col(`rgba(${TH.mw}, 0.85)`), 'stroke-width': TH.pixel ? 0.3 : 0.22, fill: 'none', 'stroke-linecap': CAP }, parent)), chart);
+const tilt = `tilted ${Math.round(TILT_MIN)}°`, LOW_GAPS = nameGaps({ color: `rgb(${TH.mw})`, lines: { transit: LOWEST } }, 'transit', `Milky Way lowest, ${tilt}`, 'lowest', [`lowest, ${tilt}`]);
+dayNight((col, parent) => el('path', { d: polyline(LOWEST, LOW_GAPS, TH.pixel ? 2 : 1), stroke: col(`rgba(${TH.mw}, 0.9)`), 'stroke-width': TH.pixel ? ROW * 0.5 : 0.6, 'stroke-dasharray': TH.pixel ? null : '0.01 1.4', fill: 'none', 'stroke-linecap': CAP }, parent), chart);
+// the Moon: in daylight a faint grey (firmer when the chart runs right round the day), at night silver over a thin dark edge so it shows on the moonlight. Its rising
+// and setting chevrons are far apart, so names may sit over them: any chevron under a name is left out.
+{
+  const nearName = (x, y) => names.some(({ seg }) => seg.some((p, i) => i && distSeg(x, y, { x1: seg[i - 1][0], y1: seg[i - 1][1], x2: p[0], y2: p[1] }) < 1.7));
+  const chev = { gap: 4, w: 0.8, h: 0.45, skip: nearName };
+  if (ATMOS) lineGroup({ ...MOON, color: MOON_DAY }, { lw: 0.35, cw: 0.28, chev });
+  const night = el('g', ATMOS ? { 'clip-path': 'url(#night)' } : {}, chart);
+  lineGroup(MOON, { lw: 0.35, cw: 0.28, chev, parent: night, edge: TH.moonEdge, opacity: 0.92 });
+}
+// the galactic centre's lines and the planets' (the faint two a little fainter), then all the names over them
+const named = (o, gaps, lw, cw, opacity) => {
+  lw = LW(lw); cw = CW(cw);
+  const paths = [polyline(o.lines.transit, gaps.transit), chevrons(o.lines.rise, -1, CHEV, gaps.rise), chevrons(o.lines.set, 1, CHEV, gaps.set)];
+  dayNight((col, parent) => {
+    const g = el('g', { fill: 'none', stroke: col(o.color), 'stroke-linecap': CAP, 'stroke-linejoin': 'round', opacity }, parent);
+    el('path', { d: paths[0], 'stroke-width': lw, 'stroke-dasharray': o.dash ?? TH.dash?.[o.id] }, g);
+    el('path', { d: paths[1], 'stroke-width': cw }, g);
+    el('path', { d: paths[2], 'stroke-width': cw }, g);
+  }, chart);
+};
+named(GC, GC_GAPS, 0.4, 0.28, 1);
+POINTS.forEach((o, i) => named(o, POINT_GAPS[i], 0.4, 0.28, 1));
+PLANETS.forEach((o, i) => named(o, GAPS[i], 0.5, 0.32, o.faint ? 0.8 : 0.95));
+names.forEach(({ o, seg, text }, i) => {
+  const pts = seg[seg.length - 1][0] < seg[0][0] ? seg.slice().reverse() : seg; // left to right, so it reads the right way up
+  el('path', { id: `name${i}`, d: pathOf(pts) }, defs);
+  // right round the day, a name mostly in the daylight is in the deeper shade, haloed with the daylight
+  const inDay = ALLDAY && ATMOS && pts.filter(([x, y]) => !atNight(clamp(Math.floor(1 + (y - PLOT.y) / ROW), 1, N), T0 + (x - PLOT.x) / PLOT.w * (T1 - T0))).length > pts.length / 2;
+  const t = el('text', { ...fontOf('name', NAME_FS, 1), fill: inDay ? deepen(o.color) : o.color, dy: f2(NAME_FS * 0.35), opacity: o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) }, chart);
+  el('textPath', { href: `#name${i}`, startOffset: '50%', 'text-anchor': 'middle' }, t, text);
+});
+for (const m of PHASE_MARKS) {
+  phaseMark(labels, m.x, m.y, m.r, m.q, m.day);
+  if (m.pinned && LABELS) text(labels, 'num', 1.95, 1, { x: f2(m.x - m.pinned * (m.r + 0.8)), y: f2(m.y), 'text-anchor': m.pinned > 0 ? 'end' : 'start', 'dominant-baseline': 'central', ...noteInk(SOFT, 0.6) }, m.at);
+}
+for (const { x, y, r } of SEASON_MARKS) {
+  // in pixels, a plus of five
+  const s = PIX, x0 = Math.round(x / s) * s;
+  el('path', { d: TH.pixel ? `M${f2(x0 - s / 2)} ${f2(y - 1.5 * s)}h${s}v${3 * s}h${-s}ZM${f2(x0 - 1.5 * s)} ${f2(y - s / 2)}h${3 * s}v${s}h${-3 * s}Z`
+    : `M${f2(x)} ${f2(y - r)}L${f2(x + r)} ${f2(y)}L${f2(x)} ${f2(y + r)}L${f2(x - r)} ${f2(y)}Z`, fill: TH.lit, stroke: TH.pixel ? null : INK, 'stroke-width': 0.25, 'stroke-linejoin': 'round' }, labels);
+}
+chart.append(labels);
+
+// ---------- rulers ----------
+const rulers = el('g', { fill: INK });
+for (let h = T0; h <= T1; h++) for (const y of [PLOT.y - 2.2, PLOT.y + PLOT.h + 4.6]) {
+  text(rulers, 'num', 2.9, h === 24 ? 2 : 0, { x: f2(X(h)), y, 'text-anchor': 'middle', fill: h === 24 ? INK : SOFT }, clock(h));
+}
+for (const y of [PLOT.y - 2.2, PLOT.y + PLOT.h + 4.6]) text(rulers, 'num', 2.3, 0, { x: PLOT.x - 6, y, 'text-anchor': 'end', fill: SOFT }, STD_NAME);
+// a Moon as pixels (the arcade's): a round sprite six pixels across, lit whole, on one side, not at all, or (ring) only
+// its rim, every other pixel, for the new Moon on the night sky
+function pixelMoon(g, cx, cy, r, mode) {
+  const MASK = ['..XX..', '.XXXX.', 'XXXXXX', 'XXXXXX', '.XXXX.', '..XX..'], c = 2 * r / 6, on = (i, j) => MASK[j]?.[i] === 'X';
+  let lit = '', dark = '', n = 0;
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) {
+    if (!on(i, j)) continue;
+    const d = `M${f2(cx - r + i * c)} ${f2(cy - r + (j + 0.5) * c)}h${f2(c)}`;
+    if (mode === 'ring') { if (!(on(i - 1, j) && on(i + 1, j) && on(i, j - 1) && on(i, j + 1)) && n++ % 2 === 0) lit += d; continue; }
+    if (mode === 'full' || (mode === 'right' && i >= 3) || (mode === 'left' && i < 3)) lit += d; else dark += d;
+  }
+  if (dark) el('path', { d: dark, stroke: UNLIT, 'stroke-width': f2(c) }, g);
+  if (lit) el('path', { d: lit, stroke: mode === 'ring' ? TH.moon : TH.lit, 'stroke-width': f2(c) }, g);
+}
+// a phase's mark, as the calendar draws it: a small Moon lit on the side it's lit from here (at first quarter the
+// right, from the north), dark where it isn't, ringed in the Moon's colour over a dark edge so it shows on the daylight
+// too. In pixels, the new Moon on the night sky is only its rim.
+function phaseMark(g, cx, cy, r, q, day) {
+  const flip = LAT < 0 ? -1 : 1, sw = (q === 1 ? 1 : -1) * flip;
+  if (TH.pixel) return pixelMoon(g, cx, cy, r, q === 2 ? 'full' : q === 0 ? (day ? 'new' : 'ring') : sw > 0 ? 'right' : 'left');
+  el('circle', { cx: f2(cx), cy: f2(cy), r: f2(r + 0.3), fill: TH.moonEdge }, g);
+  el('circle', { cx: f2(cx), cy: f2(cy), r, fill: q === 2 ? TH.moon : SKY[0] }, g);
+  if (q % 2) el('path', { d: `M${f2(cx)} ${f2(cy - r)}A${r} ${r} 0 0 ${sw > 0 ? 1 : 0} ${f2(cx)} ${f2(cy + r)}Z`, fill: TH.moon }, g);
+  el('circle', { cx: f2(cx), cy: f2(cy), r, fill: 'none', stroke: TH.moon, 'stroke-width': 0.3 }, g);
+}
+// the dates down both sides: a tick for every night, every week's date, and the months. The left
+// side has each night's evening date and the right its morning's, a day on (midnight to midnight, a row's one date).
+for (const side of [-1, 1]) {
+  const edge = side < 0 ? PLOT.x : PLOT.x + PLOT.w, anchor = side < 0 ? 'end' : 'start', on = side < 0 || ONE_DATE ? 0 : 1;
+  let ticks = '', months = ''; // the months' ticks longer and thicker
+  for (let d = 1; d <= N + 1; d++) {
+    const dom = d <= N || on ? rowDate(d + on).getUTCDate() : 1, week = dom % 7 === 1 && dom < 29 && dom > 1;
+    if (dom === 1) months += `M${f2(edge + side * 4.5)} ${f2(Y(d))}H${edge}`;
+    else ticks += `M${f2(edge + side * (week ? 2.2 : 0.9))} ${f2(Y(d))}H${edge}`;
+    if (d <= N && week) text(rulers, 'num', 1.9, 0, { x: f2(edge + side * 3.2), y: f2(Y(d + 0.5)), 'text-anchor': anchor, 'dominant-baseline': 'central', fill: SOFT }, dom);
+  }
+  el('path', { d: ticks, stroke: SOFT, 'stroke-width': 0.15, fill: 'none' }, rulers);
+  el('path', { d: months, stroke: SOFT, 'stroke-width': TH.pixel ? 0.4 : 0.32, fill: 'none' }, rulers);
+  const s0 = new Date(START);
+  for (let y = s0.getUTCFullYear(), m = s0.getUTCMonth(), first = true; Date.UTC(y, m, 1) < END; m === 11 ? (m = 0, y++) : m++, first = false) {
+    const d0 = Math.max(1, Math.round((Date.UTC(y, m, 1) - START) / DAY) + 1 - on), d1 = Math.min(N + 1, Math.round((Date.UTC(y, m + 1, 1) - START) / DAY) + 1 - on), ym = (Y(d0) + Y(d1)) / 2;
+    if (d1 - d0 < 8) continue;
+    const withYear = (first || m === 0) && N < 400 && (Q.get('from') || Q.get('to'));
+    text(rulers, 'display', 3.6, 1, { x: f2(edge + side * 12.5), y: f2(withYear ? ym - 1.6 : ym), 'text-anchor': anchor, 'dominant-baseline': 'central', fill: INK }, MON[m]);
+    if (withYear) text(rulers, 'label', 2.4, 0, { x: f2(edge + side * 12.5), y: f2(ym + 2.2), 'text-anchor': anchor, 'dominant-baseline': 'central', fill: SOFT }, y);
+  }
+}
+el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h, fill: 'none', stroke: TH.frame, 'stroke-width': STYLE === 'claude-original' ? 0.2 : 0.3 });
+
+const RANGE = Q.get('from') || Q.get('to') ? `${dateText(1)} ${new Date(START).getUTCFullYear()} – ${dateText(N)} ${rowDate(N).getUTCFullYear()}` : `${YEAR}`;
+const fmtLat = `${Math.abs(LAT).toFixed(2)}° ${LAT < 0 ? 'S' : 'N'}, ${Math.abs(LON).toFixed(2)}° ${LON < 0 ? 'W' : 'E'}`;
+const summer = SUMMER_ON && DST_SPANS.length ? `; in summer (the ${TH.words.summer} bar) clocks are an hour ahead` : '';
+
+// ---------- key ----------
+const key = el('g', { fill: INK });
+// Its columns: the sky, then the planets, the Moon and the Milky Way where anything of theirs is drawn, side by side
+// from the left; in each, a row for each thing drawn.
+const KY = 534, COLS = [18, 112, 212, 312], HEADS = TH.heads || ['The sky', 'The planets', 'The Moon', 'The Milky Way'], W = TH.words;
+const PLANETS_ON = PLANETS.filter(p => linesOn(p.id.toLowerCase())), planetsHas = k => PLANETS_ON.some(p => shown(`${p.id.toLowerCase()}.${k}`));
+const MOON_LINES = linesOn('moon'), GC_ON = linesOn('mw-centre'), UPRIGHT_ON = shown('mw-plane.upright'), LOWEST_ON = shown('mw-plane.lowest');
+const KEY_COLS = ['sky', 'planets', 'moon', 'mw'].filter(c => ({ sky: true, planets: PLANETS_ON.length > 0, moon: MOON_LINES || PHASES, mw: GC_ON || POINTS.length || UPRIGHT_ON || LOWEST_ON })[c]);
+const colX = c => COLS[KEY_COLS.indexOf(c)], colEnd = c => COLS[KEY_COLS.indexOf(c) + 1] ?? 412;
+const head = c => text(key, 'display', 3.3, 2, { x: colX(c), y: KY }, HEADS[['sky', 'planets', 'moon', 'mw'].indexOf(c)]);
+const rowsIn = {}, rowY = c => KY + 6 + (rowsIn[c] || 0) * 5.2;
+const row = (c, s, draw) => { const x = colX(c), y = rowY(c); rowsIn[c] = (rowsIn[c] || 0) + 1; draw(x, y); text(key, 'label', 2.75, 0, { x: x + 13, y: y + 0.05, 'dominant-baseline': 'central' }, s); };
+const KEYC = TH.key || {};
+const swatch = (...fills) => (x, y) => fills.forEach(c => el('rect', { x, y: y - 1.6, width: 10, height: 3.2, fill: c, stroke: KEYC.edge || TH.frame, 'stroke-width': 0.15, 'stroke-opacity': KEYC.edge ? null : 0.6 }, key));
+// a twilight level as on the chart: the riso's in dots for the middle of its range of the sun's depth; the almagest's
+// wash hatched as it is and as every level outside it is
+const clipBox = b => { const id = `box${defs.childElementCount}`; el('rect', { x: f2(b.x), y: f2(b.y), width: f2(b.w), height: f2(b.h) }, el('clipPath', { id }, defs)); return `url(#${id})`; };
+const skySwatch = k => (x, y) => {
+  const b = { x, y: y - 1.6, w: 10, h: 3.2 };
+  if (TH.halftone && k) { swatch(TH.paper)(x, y); halftone(el('g', { 'clip-path': clipBox(b) }, key), b, () => inkOf([-21, -15, -9, -3.4][k]), SKY[0]); return; }
+  swatch(SKY[k])(x, y);
+  if (TH.outline) { const [stroke, w, dash] = TH.outline[3 - k]; el('path', { d: `M${x + 3} ${y - 1.6}v3.2`, stroke, 'stroke-width': w * 1.5, 'stroke-dasharray': dash }, key); }
+  if (TH.hatch) for (let i = 0; i <= 3 - k; i++) el('path', { d: hatchLines(HATCH[i], HATCH_GAP, b), stroke: TH.hatch, 'stroke-width': 0.1, fill: 'none', 'clip-path': clipBox(b) }, key);
+};
+const lineIcon = (c, kind, opts = {}) => (x, y) => {
+  const r = [[0, 0], [0, 0]], runs = [[[0, 0], [1, 0]]];
+  const cap = TH.pixel ? 'butt' : 'round';
+  if (kind === 'line') el('path', { d: TH.pixel && opts.dash ? `M${x} ${y}h1.6m1.6 0h1.6m1.6 0h1.6m1.6 0h0.4` : `M${x} ${y}H${x + 10}`, stroke: c, 'stroke-width': TH.pixel ? Math.max(opts.w || 0.5, ROW * 0.52) : opts.w || 0.5, fill: 'none', 'stroke-dasharray': TH.pixel ? null : opts.dash, 'stroke-linecap': cap }, key);
+  else if (TH.pixel) { const s = PIX, dir = kind === 'up' ? -1 : 1; let d = ''; for (let i = 0; i < 3; i++) { const cx = x + 1.6 + i * 3.4; d += `M${f2(cx - s / 2)} ${f2(y + dir * s / 2)}h${s}M${f2(cx - 1.5 * s)} ${f2(y - dir * s / 2)}h${f2(3 * s)}`; } el('path', { d, stroke: c, 'stroke-width': s, fill: 'none' }, key); }
+  else { let d = ''; for (let i = 0; i < 3; i++) { const cx = x + 1.6 + i * 3.4, h = 0.38 * (kind === 'up' ? -1 : 1); d += `M${cx - 0.7} ${y - h}L${cx} ${y + h}L${cx + 0.7} ${y - h}`; } el('path', { d, stroke: c, 'stroke-width': 0.32, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, key); }
+  void r; void runs;
+};
+// a point's line and chevrons in one: its line (dashed, if it's told apart so), then two chevrons rising
+const pointIcon = (c, high, rise, dash) => (x, y) => {
+  if (!rise) return lineIcon(c, 'line', { w: 0.4, dash })(x, y);
+  if (!high) return lineIcon(c, 'up')(x, y);
+  el('path', { d: `M${x} ${y}H${x + 4.2}`, stroke: c, 'stroke-width': TH.pixel ? Math.max(0.4, ROW * 0.52) : 0.4, 'stroke-dasharray': TH.pixel ? null : dash, fill: 'none', 'stroke-linecap': TH.pixel ? 'butt' : 'round' }, key);
+  let d = '';
+  for (const cx of [x + 6.4, x + 9]) d += TH.pixel ? `M${f2(cx - PIX / 2)} ${f2(y - PIX / 2)}h${PIX}M${f2(cx - 1.5 * PIX)} ${f2(y + PIX / 2)}h${f2(3 * PIX)}` : `M${cx - 0.7} ${y + 0.38}L${cx} ${y - 0.38}L${cx + 0.7} ${y + 0.38}`;
+  el('path', { d, stroke: c, 'stroke-width': TH.pixel ? PIX : 0.32, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, key);
+};
+const onDark = draw => (x, y) => { el('rect', { x: x - 0.6, y: y - 2, width: 11.2, height: 4, rx: TH.pixel ? 0 : 0.6, fill: SKY[0], stroke: TH.paper === SKY[0] || TH.pixel ? TH.frame : null, 'stroke-width': 0.15 }, key); draw(x, y); };
+const KEYLINE = PLANETS.find(p => p.id === 'Jupiter').color;
+head('sky');
+if (ATMOS) [['Night', 0], ['Astronomical twilight', 1], ['Nautical twilight', 2], ['Civil twilight', 3]].forEach(([t, k]) => row('sky', t, skySwatch(k)));
+else row('sky', 'Night throughout: the sky isn’t shaded by the Sun', skySwatch(0));
+// the daylight: shaded by the Sun's height and contoured, either, or plain
+if (ATMOS && SUN && (SUN_SHADE || SUN_CONTOURS)) row('sky', SUN_SHADE && SUN_CONTOURS ? TH.sunKey || 'Daylight: glow, then blue, whiter higher; 10° contours' : SUN_SHADE ? 'Daylight: glow, then blue, whiter higher' : 'Daylight: a contour every 10° of the Sun’s height', (x, y) => {
+  if (SUN_SHADE) for (let i = 0; i < 40; i++) el('rect', { x: f2(x + i * 0.25), y: y - 1.6, width: 0.3, height: 3.2, fill: `rgb(${sunRGB(i * 2)})` }, key); // 0° to 80°
+  else swatch(DAYFILL)(x, y);
+  if (SUN_CONTOURS) el('path', { d: [1, 2, 3, 4, 5, 6, 7].map(i => `M${f2(x + i * 1.25)} ${y - 1.6}v3.2`).join(''), stroke: SUN_INK[0], 'stroke-width': 0.16 }, key);
+  el('rect', { x, y: y - 1.6, width: 10, height: 3.2, fill: 'none', stroke: KEYC.edge || TH.frame, 'stroke-width': 0.15 }, key);
+});
+else if (ATMOS) row('sky', 'Daylight', (x, y) => { swatch(DAYFILL)(x, y); if (TH.graph) el('path', { d: graphLines({ x, y: y - 1.6, w: 10, h: 3.2 }, CXW, ROW), stroke: TH.graph, 'stroke-width': 0.07 }, key); });
+if (TH.moonlight && MOONLIGHT) row('sky', 'Moonlight: brighter as the Moon is fuller and higher', swatch(TH.moonSwatch));
+if (KEY_COLS.includes('planets')) {
+  head('planets');
+  if (planetsHas('high')) row('planets', `Solid line: highest in the sky (due ${LAT >= 0 ? 'south' : 'north'})`, onDark(lineIcon(KEYLINE, 'line')));
+  if (planetsHas('rise')) row('planets', `Up ${TH.pixel ? 'arrows' : 'chevrons'}: rises${LABELS ? ' (named “Rise”)' : ''}`, onDark(lineIcon(KEYLINE, 'up')));
+  if (planetsHas('rise')) row('planets', `Down ${TH.pixel ? 'arrows' : 'chevrons'}: sets${LABELS ? ' (named “Set”)' : ''}`, onDark(lineIcon(KEYLINE, 'down')));
+  const right = colEnd('planets') - 4;
+  let x = colX('planets'), y = rowY('planets');
+  for (const p of PLANETS_ON) {
+    const w = measure(nameOf(p), 'name', 2.3) + 1.6;
+    if (x + w > right) { x = colX('planets'); y += 4.4; }
+    el('rect', { x, y: y - 1.6, width: f2(w), height: 3.2, rx: TH.pixel ? 0 : 0.6, fill: KEYC.chip || SKY[0], stroke: TH.paper === SKY[0] || TH.pixel ? TH.frame : null, 'stroke-width': 0.15 }, key);
+    text(key, 'name', 2.3, 1, { x: x + 0.8, y, 'dominant-baseline': 'central', fill: p.color }, nameOf(p));
+    if (TH.dash?.[p.id]) el('path', { d: `M${f2(x + 0.8)} ${f2(y + 1.15)}h${f2(w - 1.6)}`, stroke: p.color, 'stroke-width': 0.25, 'stroke-dasharray': TH.dash[p.id] }, key);
+    x += w + 1.2;
+  }
+  // right round the day: their deeper shades, as their lines and names are in the daylight
+  if (ALLDAY && ATMOS) {
+    x = colX('planets'); y += 5.2;
+    text(key, 'label', 2.75, 0, { x, y: y + 0.05, 'dominant-baseline': 'central' }, 'In daylight:');
+    x += measure('In daylight:', 'label', 2.75) + 1.6;
+    for (const p of PLANETS_ON) {
+      const w = measure(nameOf(p), 'name', 2.3) + 1.6;
+      if (x + w > right) { x = colX('planets'); y += 4.4; }
+      text(key, 'name', 2.3, 1, { x: x + 0.8, y, 'dominant-baseline': 'central', fill: deepen(p.color) }, nameOf(p));
+      x += w + 1.2;
+    }
+  }
+}
+if (KEY_COLS.includes('moon')) {
+head('moon');
+if (shown('moon.high')) row('moon', `${W.moon} line: highest in the sky`, onDark(lineIcon(TH.moon, 'line', { w: 0.4 })));
+if (shown('moon.rise')) row('moon', `${W.moon} ${TH.pixel ? 'arrows' : 'chevrons'}: moonrise and moonset`, onDark((x, y) => {
+  let d = '';
+  if (TH.pixel) { for (const [cx, dir] of [[x + 2.5, -1], [x + 7.5, 1]]) d += `M${f2(cx - PIX / 2)} ${f2(y + dir * PIX / 2)}h${PIX}M${f2(cx - 1.5 * PIX)} ${f2(y - dir * PIX / 2)}h${f2(3 * PIX)}`; el('path', { d, stroke: TH.moon, 'stroke-width': PIX, fill: 'none' }, key); return; }
+  for (const [cx, s] of [[x + 2.5, -1], [x + 7.5, 1]]) d += `M${cx - 0.8} ${y - 0.45 * s}L${cx} ${y + 0.45 * s}L${cx + 0.8} ${y - 0.45 * s}`;
+  el('path', { d, stroke: TH.moon, 'stroke-width': 0.3, fill: 'none' }, key);
+}));
+if (MOON_LINES && ATMOS) row('moon', `${W.day}: the same lines through the daylight`, (x, y) => { if (TH.day) el('rect', { x: x - 0.6, y: y - 2, width: 11.2, height: 4, fill: TH.day }, key); lineIcon(ALLDAY ? MOON_DAY : KEYC.moonDay || TH.moonDay, 'line', { w: 0.4 })(x, y); });
+if (PHASES) row('moon', 'New, first quarter, full and last quarter, at the moment', (x, y) => [0, 1, 2, 3].forEach(q => phaseMark(key, x + 1.2 + q * 2.55, y, 0.95, q, false)));
+if (PHASES && !ALLDAY) row('moon', `(at the chart’s edge${LABELS ? ', with its time,' : ''} if it falls in the day)`, () => {});
+}
+if (KEY_COLS.includes('mw')) {
+head('mw');
+// its centre on two rows, its line and its chevrons; with the anticentre or a pole there too, each on one, both in its icon
+const pointRow = (o, word, what) => row('mw', `${word}: ${what}`, onDark(pointIcon(o.color, shown(`${o.key}.high`), shown(`${o.key}.rise`), o.dash)));
+if (POINTS.length) { if (GC_ON) pointRow({ ...GC, key: 'mw-centre' }, W.gc, `its centre, Sagittarius A* (at most ${Math.round(GC.highest)}° up)`); }
+else {
+  if (shown('mw-centre.high')) row('mw', `${W.gc}: its centre, Sagittarius A* (at most ${Math.round(GC.highest)}° up)`, onDark(lineIcon(GC.color, 'line', { w: 0.4 })));
+  if (shown('mw-centre.rise')) row('mw', `${W.gc} ${TH.pixel ? 'arrows' : 'chevrons'}: the centre rises and sets`, onDark(lineIcon(GC.color, 'up')));
+}
+for (const o of POINTS) pointRow(o, o.word, `${o.what}${o.highest > 0 ? ` (at most ${Math.round(o.highest)}° up)` : ''}`);
+if (UPRIGHT_ON) row('mw', `Soft band: upright, overhead${LABELS ? '; named by its horizon bearings' : ''}`, onDark((x, y) => { el('path', { d: `M${x} ${y}H${x + 10}`, stroke: `rgba(${TH.mw}, 0.3)`, 'stroke-width': 2.4 }, key); el('path', { d: `M${x} ${y}H${x + 10}`, stroke: `rgba(${TH.mw}, 0.9)`, 'stroke-width': 0.22 }, key); }));
+if (LOWEST_ON) row('mw', `Dotted: lowest, ringing the horizon (tilted ${Math.round(TILT_MIN)}°)`, onDark(lineIcon(`rgba(${TH.mw}, 0.95)`, 'line', { w: 0.6, dash: '0.01 1.4' })));
+if ((rowsIn.mw || 0) < 7) row('mw', 'Best seen on moonless nights in full darkness', () => {});
+}
+// the reading note and the credit
+text(svg, 'label', 2.75, 0, { x: 18, y: 578, fill: SOFT }, `${PLACE.name}, ${fmtLat} · ${RANGE} · ${MIDNIGHT ? 'each row runs midnight to midnight: one day, its date down both sides' : ONE_DATE ? 'each row runs 3 am to 10 pm: one day, its date down both sides' : ALLDAY ? 'each row runs noon to noon: its first date on the left, the next on the right' : 'each row is one night: its evening’s date on the left, its morning’s on the right'} · read across a row: where a line crosses it is the time · times are ${STD_NAME}${summer}`);
+text(svg, 'label', 2.75, 0, { x: 18, y: 583, fill: SOFT }, 'Planet positions from JPL’s approximate orbital elements; the Moon after Meeus. Interactive version: cosmic-obs.github.io/calendar/planets');
+if (TH.footnote) text(svg, 'label', 2.75, 0, { x: 18, y: 588, fill: SOFT }, TH.footnote);
+
+// ---------- the styles' finishing ----------
+// a canvas drawn by fn(g, rnd, w, h), as an image's address
+function canvasURL(w, h, fn, seed) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  fn(c.getContext('2d'), rng(seed), w, h);
+  return c.toDataURL();
+}
+const blob = (g, x, y, r, rgba) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, rgba); gr.addColorStop(1, rgba.replace(/[\d.]+\)$/, '0)')); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); };
+const sheet = attrs => el('rect', { x: 0, y: 0, width: 420, height: 594, ...attrs });
+// the almagest: a double rule round the sheet and round the chart, then the whole sheet browned: mottled, foxed,
+// darker towards the edges, with the paper's fibres
+function agedPaper() {
+  el('rect', { x: PLOT.x - 1.5, y: PLOT.y - 1.5, width: PLOT.w + 3, height: PLOT.h + 3, fill: 'none', stroke: TH.frame, 'stroke-width': 0.45 });
+  el('rect', { x: 7, y: 7, width: 406, height: 580, fill: 'none', stroke: INK, 'stroke-width': 0.55, opacity: 0.85 });
+  el('rect', { x: 8.4, y: 8.4, width: 403.2, height: 577.2, fill: 'none', stroke: INK, 'stroke-width': 0.18, opacity: 0.85 });
+  el('image', { x: 0, y: 0, width: 420, height: 594, preserveAspectRatio: 'none', href: canvasURL(840, 1188, (g, rnd, w, h) => {
+    for (let i = 0; i < 240; i++) blob(g, rnd() * w, rnd() * h, 30 + rnd() * 170, `rgba(118, 76, 30, ${0.02 + rnd() * 0.05})`);
+    for (let i = 0; i < 50; i++) blob(g, rnd() * w, rnd() * h, 20 + rnd() * 80, `rgba(255, 248, 226, ${0.04 + rnd() * 0.06})`);
+    for (let i = 0; i < 80; i++) blob(g, rnd() * w, rnd() * h, 1.5 + rnd() * 6, `rgba(135, 72, 24, ${0.1 + rnd() * 0.22})`);
+    for (const [x0, y0, x1, y1] of [[0, 0, 0, 110], [0, h, 0, h - 110], [0, 0, 110, 0], [w, 0, w - 110, 0]]) {
+      const gr = g.createLinearGradient(x0, y0, x1, y1);
+      gr.addColorStop(0, 'rgba(100, 62, 22, 0.5)'); gr.addColorStop(0.3, 'rgba(100, 62, 22, 0.16)'); gr.addColorStop(1, 'rgba(100, 62, 22, 0)');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    }
+  }, 7) });
+  tiles(canvasURL(240, 240, (g, rnd, w, h) => {
+    for (let i = 0; i < 5000; i++) { g.fillStyle = rnd() < 0.55 ? `rgba(90, 58, 26, ${0.06 + rnd() * 0.14})` : `rgba(255, 250, 236, ${0.06 + rnd() * 0.16})`; g.fillRect(rnd() * w, rnd() * h, 1, 1); }
+    g.lineWidth = 0.7;
+    for (let i = 0; i < 70; i++) { const x = rnd() * w, y = rnd() * h, a = rnd() * Math.PI, L = 4 + rnd() * 16; g.strokeStyle = `rgba(110, 78, 42, ${0.05 + rnd() * 0.08})`; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a + 0.4) * L / 2, y + Math.sin(a + 0.4) * L / 2, x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke(); }
+  }, 3), 24);
+}
+// the arcade: scanlines over the screen, two to a night, and a pixel frame round it
+function arcadeScreen() {
+  let d = '';
+  for (let y = PLOT.y + ROW / 12; y < PLOT.y + PLOT.h; y += ROW / 2) d += `M${PLOT.x} ${f2(y)}H${PLOT.x + PLOT.w}`;
+  el('path', { d, stroke: 'rgba(0, 0, 0, 0.3)', 'stroke-width': f2(ROW / 6) });
+  el('rect', { x: PLOT.x - 1.6, y: PLOT.y - 1.6, width: PLOT.w + 3.2, height: PLOT.h + 3.2, fill: 'none', stroke: TH.frame, 'stroke-width': 0.42 });
+}
+// the mission: registration marks in the corners of the sheet
+function registration() {
+  for (const [x, y] of [[10, 10], [410, 10], [10, 584], [410, 584]]) {
+    el('circle', { cx: x, cy: y, r: 2.2, fill: 'none', stroke: INK, 'stroke-width': 0.2 });
+    el('path', { d: `M${x - 3.6} ${y}H${x + 3.6}M${x} ${y - 3.6}V${y + 3.6}`, stroke: INK, 'stroke-width': 0.2 });
+  }
+}
+// the riso: the ink laid unevenly, in soft blotches, and the grain of the drum: specks of paper in the ink, of ink on
+// the paper
+function risoGrain() {
+  el('image', { x: 0, y: 0, width: 420, height: 594, preserveAspectRatio: 'none', href: canvasURL(420, 594, (g, rnd, w, h) => {
+    for (let i = 0; i < 2600; i++) blob(g, rnd() * w, rnd() * h, 1.5 + rnd() * 7, `rgba(241, 239, 233, ${0.015 + rnd() * 0.04})`);
+  }, 11) });
+  tiles(canvasURL(300, 300, (g, rnd, w, h) => {
+    const img = g.createImageData(w, h);
+    for (let k = 0; k < w * h * 4; k += 4) {
+      const r = rnd();
+      if (r < 0.08) { img.data.set([241, 239, 233], k); img.data[k + 3] = 50 + rnd() * 110; }
+      else if (r < 0.11) { img.data.set([38, 37, 43], k); img.data[k + 3] = 20 + rnd() * 45; }
+    }
+    g.putImageData(img, 0, 0);
+  }, 5), 30);
+}
+if (TH.finish) TH.finish();
+
+window.__ready = { style: STYLE, seasons: SEASONS.map(s => `${s.name} ${s.at}`), names: names.length, gcHighest: GC.highest, tiltMin: TILT_MIN, upright: UPRIGHT.map(u => u.text) };
+})().catch(e => { window.__ready = { error: String(e.stack || e) }; });

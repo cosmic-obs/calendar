@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070d1a">
+<title>Planet Calendar poster</title>
+<!-- The printed poster: one A2 sheet (420 × 594 mm), drawn as SVG in millimetres. poster.js draws it for the place,
+     nights and style in the address (?name=&lat=&lon=&zone=&year= or &from=&to=, &style=, and &hours=day or
+     &hours=midnight for the whole day, noon to noon or midnight to midnight, or &hours=daytime for 3 am to 10 pm; and
+     &show=, what's drawn; Dublin 2027 nights in the claude-original style, everything drawn, by default) and loads the
+     style's fonts. The calendar's Poster button opens it as an export of the chart: its place, nights, hours and what's
+     on in its menus, kept as the bar changes the rest.
+     On screen the sheet fits the window (a click shows it full size), under a bar that changes what it's drawn for and
+     saves it: as a PDF, through the print dialog (the paper set to A2), or as a 300 dpi JPEG, drawn here in the browser.
+     The bar never prints. render.js prints the same page with headless Chrome. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<style>
+@page { size: 420mm 594mm; margin: 0; }
+html, body { margin: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+svg { display: block; width: 420mm; height: 594mm; }
+@media print {
+  .bar, .note { display: none !important; }
+}
+@media screen {
+  :root {
+    color-scheme: dark;
+    --bg: #070d1a; --panel: rgba(9, 15, 28, 0.92); --line: rgba(147, 160, 181, 0.26); --ink: #e3e9f2; --soft: #93a0b5; --accent: #5fd0dc;
+    --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --bar: 49px; --pad: 24px;
+  }
+  /* (poster.js colours the body as its paper, for printing: on screen it's the desk the sheet lies on) */
+  html, body { background: var(--bg) !important; color: var(--ink); font: 400 14px/1.45 var(--font-ui); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bar {
+    position: fixed; z-index: 1; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+    padding: 8px 12px; background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  .pill, .field select, .field input {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; color: var(--ink);
+    padding: 8px 13px; font: 500 12px/1 var(--font-data);
+  }
+  .pill { cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .pill:disabled { opacity: 0.45; cursor: default; }
+  .field { display: flex; align-items: center; gap: 6px; color: var(--soft); font: 400 12px/1 var(--font-data); }
+  .field select {
+    -webkit-appearance: none; appearance: none; padding-right: 27px; cursor: pointer;
+    background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%2393a0b5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  }
+  .field input { width: 15ch; border-radius: 8px; }
+  .gap { flex: 1; }
+  .sep { width: 1px; height: 20px; background: var(--line); }
+  .desk { display: flex; box-sizing: border-box; min-height: 100vh; padding: calc(var(--bar) + var(--pad)) var(--pad) var(--pad); }
+  .desk svg {
+    flex: none; margin: auto; height: auto; aspect-ratio: 420 / 594; cursor: zoom-in; background: #fff;
+    width: min(calc(100vw - 2 * var(--pad)), calc((100vh - var(--bar) - 2 * var(--pad)) * 420 / 594));
+    box-shadow: 0 0 0 1px var(--line), 0 10px 40px rgba(0, 0, 0, 0.6);
+  }
+  .desk.full svg { width: 420mm; cursor: zoom-out; }
+  .desk.drawing svg { cursor: progress; }
+  .note {
+    position: fixed; z-index: 1; left: 50%; top: calc(var(--bar) + 50vh - var(--bar) / 2); transform: translate(-50%, -50%);
+    margin: 0; padding: 10px 16px; max-width: min(560px, 80vw); border: 1px solid var(--line); border-radius: 12px;
+    background: var(--panel); font: 500 12px/1.5 var(--font-data); text-align: center;
+  }
+}
+</style>
+</head>
+<body>
+<header class="bar" id="bar">
+  <a class="pill" id="back" href="../planets/" title="Back to the Planet Calendar, the interactive chart">Planet Calendar</a>
+  <span class="sep" aria-hidden="true"></span>
+  <label class="field" title="The place's name as printed on the poster (where it is, and its time zone, come from the calendar)">Place <input id="name" autocomplete="off" spellcheck="false"></label>
+  <label class="field" title="The nights the poster runs through, down its sides: a calendar year, or the year the calendar showed">Nights <select id="nights"></select></label>
+  <label class="field" title="Each row's hours, along the top: the night, or the day with every line carried on through the daylight">Hours <select id="hours">
+    <option value="night">4 pm to 9 am</option>
+    <option value="day">Noon to noon</option>
+    <option value="midnight">Midnight to midnight</option>
+    <option value="daytime">3 am to 10 pm</option>
+  </select></label>
+  <label class="field" title="The poster's look: its colours, type and finish">Style <select id="style">
+    <option value="claude-original">Original</option>
+    <option value="almagest">Almagest</option>
+    <option value="arcade">Arcade</option>
+    <option value="mission">Mission</option>
+    <option value="riso">Riso</option>
+    <option value="nightvision">Night vision</option>
+    <option value="greyscale">Greyscale</option>
+    <option value="toner-saver">Toner saver</option>
+  </select></label>
+  <span class="gap"></span>
+  <button type="button" class="pill" id="pdf" disabled title="Print it, or save it as a PDF: the paper is set to A2 (420 × 594 mm). In the print dialog, pick Save as PDF as the printer">Save PDF</button>
+  <button type="button" class="pill" id="image" disabled title="Save it as a JPEG at 300 dpi (4961 × 7016 pixels), for a printer that wants an image rather than a PDF">Save image</button>
+</header>
+<main class="desk drawing" id="desk">
+  <svg id="poster" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 594" aria-label="The poster"></svg>
+</main>
+<p class="note" id="note" role="status">Drawing the poster…</p>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), local = location.protocol === 'file:';
+  const bar = $('bar'), desk = $('desk'), svg = $('poster'), note = $('note');
+  const say = text => { note.textContent = text; note.hidden = !text; };
+  if (local) $('back').href = '../planets/index.html'; // (from a file, a folder's page has to be named)
+  const fit = () => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`);
+  addEventListener('resize', fit); fit();
+
+  // ---------- what it's drawn for: each control shows it from the address, and a change draws it again ----------
+  const redraw = () => location.replace(`?${Q}`);
+  const name = $('name'), nights = $('nights'), hours = $('hours'), style = $('style');
+  name.value = Q.get('name') || 'Dublin';
+  name.addEventListener('change', () => { if (name.value.trim()) { Q.set('name', name.value.trim()); redraw(); } else name.value = Q.get('name') || 'Dublin'; });
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+  // a calendar year, or the year the calendar showed from a solstice, an equinox or tonight (the last night is the day
+  // before the address's end)
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const day = (v, back = 0) => { const t = new Date(Date.parse(v) - back * 864e5); return `${t.getUTCDate()} ${MON[t.getUTCMonth()]} ${t.getUTCFullYear()}`; };
+  const from = Q.get('from'), to = Q.get('to'), year = +(Q.get('year') || 2027), thisYear = new Date().getFullYear();
+  if (from && to) nights.add(new Option(`${day(from)} – ${day(to, 1)}`, 'range'));
+  const years = new Set([year]);
+  for (let y = thisYear - 1; y <= thisYear + 4; y++) years.add(y);
+  for (const y of [...years].sort()) nights.add(new Option(y, y));
+  nights.value = from && to ? 'range' : year;
+  nights.addEventListener('change', () => { if (nights.value === 'range') return; Q.delete('from'); Q.delete('to'); Q.set('year', nights.value); redraw(); });
+  hours.value = ['day', 'midnight', 'daytime'].includes(Q.get('hours')) ? Q.get('hours') : 'night';
+  hours.addEventListener('change', () => { if (hours.value === 'night') Q.delete('hours'); else Q.set('hours', hours.value); redraw(); });
+  style.value = Q.get('style') || 'claude-original';
+  if (!style.value) style.value = 'claude-original';
+  style.addEventListener('change', () => { if (style.value === 'claude-original') Q.delete('style'); else Q.set('style', style.value); redraw(); });
+
+  // the files' names, as render.js names them: planets-dublin-2027, -24h for noon to noon, -24h-midnight, -daytime, then
+  // the style
+  const slug = () => {
+    const h = hours.value, s = style.value;
+    return `planets-${name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${from && to ? `${from}-to-${to}` : year}${h === 'day' ? '-24h' : h === 'midnight' ? '-24h-midnight' : h === 'daytime' ? '-daytime' : ''}${s !== 'claude-original' ? `-${s}` : ''}`;
+  };
+  document.title = `Planet Calendar poster · ${name.value} · ${nights.selectedOptions[0].text} · ${style.selectedOptions[0].text}`;
+
+  // ---------- drawing it: poster.js takes a second or two, so the bar and the note show first ----------
+  requestAnimationFrame(() => setTimeout(() => {
+    for (const src of ['../planets.js', '../astro.js', 'poster.js']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
+  }));
+  const waiting = setInterval(() => {
+    const r = window.__ready;
+    if (!r) return;
+    clearInterval(waiting);
+    desk.classList.remove('drawing');
+    if (r.error) { say(`The poster couldn't be drawn: ${r.error.split('\n')[0]}`); return; }
+    say('');
+    $('pdf').disabled = $('image').disabled = false;
+    // the riso's grain is too much for the browser to print: it's saved as an image only
+    if (style.value === 'riso') Object.assign($('pdf'), { disabled: true, title: 'The Riso style has too much grain to print as a PDF: use Save image' });
+  }, 100);
+
+  // a click shows the sheet full size, where it was clicked staying under the pointer; another fits it to the window
+  svg.addEventListener('click', e => {
+    if (desk.classList.contains('drawing')) return;
+    const a = svg.getBoundingClientRect(), fx = (e.clientX - a.left) / a.width, fy = (e.clientY - a.top) / a.height;
+    desk.classList.toggle('full');
+    const b = svg.getBoundingClientRect();
+    scrollBy(b.left + fx * b.width - e.clientX, b.top + fy * b.height - e.clientY);
+  });
+
+  // ---------- saving it ----------
+  const save = (blob, file) => {
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+  };
+  // the PDF: the browser's own print, the page sized A2 (Chrome and Edge keep the size; Save as PDF names the file after
+  // the page's title, so it's the file's name while the dialog is open)
+  $('pdf').addEventListener('click', () => {
+    const title = document.title;
+    addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    document.title = slug();
+    print();
+  });
+  // the image: the sheet drawn on a canvas at 300 dpi. An SVG drawn as an image can't fetch anything, so the fonts it
+  // uses go in with it: each of the faces the Google Fonts stylesheets offer for a family on the sheet, where its
+  // letters cover any of the sheet's
+  const asData = blob => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+  async function fontFaces() {
+    const families = new Set([...svg.querySelectorAll('[font-family]')].flatMap(e => e.getAttribute('font-family').split(',').map(f => f.trim().replace(/^["']|["']$/g, ''))));
+    const used = [...new Set([...svg.textContent].map(c => c.codePointAt(0)))];
+    const covers = range => !range || range.split(',').some(r => {
+      const [a, b = a] = r.trim().replace(/^U\+/i, '').split('-'), lo = parseInt(a.replace(/\?/g, '0'), 16), hi = parseInt(b.replace(/\?/g, 'f'), 16);
+      return used.some(c => c >= lo && c <= hi);
+    });
+    let css = '';
+    for (const link of document.querySelectorAll('link[rel=stylesheet][href^="https://fonts.googleapis.com/"]')) {
+      const sheet = await (await fetch(link.href)).text();
+      for (const face of sheet.match(/@font-face\s*\{[^}]*\}/g) || []) {
+        const prop = k => face.match(new RegExp(`${k}\\s*:\\s*([^;]+);`))?.[1].trim();
+        if (!families.has(prop('font-family')?.replace(/^["']|["']$/g, '')) || !covers(prop('unicode-range'))) continue;
+        const url = face.match(/url\(\s*['"]?([^'")]+)['"]?\s*\)/)?.[1];
+        if (url) css += `${face.replace(url, await asData(await (await fetch(url)).blob()))}\n`;
+      }
+    }
+    return css;
+  }
+  // a JPEG's resolution, in its JFIF header: 300 dots to the inch, so the printer takes it at A2
+  async function at300dpi(blob) {
+    const b = new Uint8Array(await blob.arrayBuffer());
+    if (String.fromCharCode(...b.slice(6, 11)) === 'JFIF\0') b.set([1, 300 >> 8, 300 & 255, 300 >> 8, 300 & 255], 13);
+    return new Blob([b], { type: 'image/jpeg' });
+  }
+  $('image').addEventListener('click', async () => {
+    const btn = $('image'), W = 4961, H = 7016;
+    btn.disabled = true;
+    say('Making the image, 4961 × 7016 pixels…');
+    try {
+      const copy = svg.cloneNode(true);
+      copy.setAttribute('width', W); copy.setAttribute('height', H);
+      copy.prepend(Object.assign(document.createElementNS('http://www.w3.org/2000/svg', 'style'), { textContent: await fontFaces() }));
+      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      // a letter a font lacks (the planets' signs) is looked for in the next font of its list when the image is first
+      // painted, and that font loads only then: so it's painted at a quarter of the size until it stops changing
+      const probe = Object.assign(document.createElement('canvas'), { width: W >> 2, height: H >> 2 }), pg = probe.getContext('2d', { willReadFrequently: true });
+      let before = null;
+      for (let i = 0; i < 12; i++) {
+        pg.clearRect(0, 0, probe.width, probe.height);
+        pg.drawImage(img, 0, 0, probe.width, probe.height);
+        const now = pg.getImageData(0, 0, probe.width, probe.height).data;
+        if (before && now.every((v, k) => v === before[k])) break;
+        before = now;
+        await new Promise(ok => setTimeout(ok, i ? 300 : 800));
+      }
+      const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
+      if (!g) throw new Error('no canvas that big');
+      g.drawImage(img, 0, 0, W, H);
+      URL.revokeObjectURL(url);
+      const jpeg = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.95));
+      if (!jpeg) throw new Error('no canvas that big');
+      save(await at300dpi(jpeg), `${slug()}-300dpi.jpg`);
+      say('');
+    } catch (e) {
+      say(`This browser couldn't make an image that big (${e.message}). Save PDF works everywhere; the image needs a computer, ideally in Chrome.`);
+    }
+    btn.disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

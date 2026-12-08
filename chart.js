@@ -58,6 +58,7 @@ document.body.insertAdjacentHTML('afterbegin', `<canvas id="chart" aria-label="$
   <button type="button" class="pill toggle" id="labelsbtn" aria-pressed="true" title="Names and times on the chart: every line (the one under the mouse always is), the solstices and equinoxes, the clock changes and clock times of summer time, and the picked night's tag">Labels</button>
   <button type="button" class="pill toggle" id="domebtn" aria-pressed="false" aria-controls="dome" title="A window with the whole sky overhead at the moment under the pointer: what the chart draws${has('mw') ? ', with the Milky Way as its plane' : ''}">Dome</button>
   <button type="button" class="pill" id="skybtn" title="See the picked night as the sky overhead">Sky</button>
+  ${EDITION.poster ? '<button type="button" class="pill" id="posterbtn" title="A printable A2 poster of the chart as it is now (its place, nights, hours and what’s on in the menus), in a new tab">Poster</button>' : ''}
   <button type="button" class="pill" id="keybtn" aria-expanded="false" aria-controls="key" title="What the colours, lines and marks mean, and how to use the chart">Key</button>
 </nav>
 <div class="menu" id="menu" role="menu" hidden></div>
@@ -2357,6 +2358,18 @@ window.addEventListener('message', e => {
 });
 window.addEventListener('popstate', () => { if (morph) closeSky(); });
 $('skybtn').addEventListener('click', () => openSkyAt(sel && moment ? moment.d : selDay));
+// the printed poster (poster/) in a new tab, as an export of the chart as it is: its place, its nights (a calendar year,
+// or from the range's first night up to the day after its last), its hours, and what's on in its menus (&show=, by
+// their names: the poster draws what it can of them). Now, the 24 hours round the moment, becomes the nearer of the
+// poster's whole days: noon to noon round midnight, or midnight to midnight round noon.
+if (EDITION.poster) $('posterbtn').addEventListener('click', () => {
+  const q = new URLSearchParams({ name: PLACE.name, lat: PLACE.lat, lon: PLACE.lon, zone: PLACE.zone }), iso = ms => new Date(ms).toISOString().slice(0, 10);
+  if (range === 'year') q.set('year', YEAR); else { q.set('from', iso(START)); q.set('to', iso(START + N * DAY)); }
+  const mid = mod((T0 + T1) / 2, 24), hours = HOURS === 'now' ? (mid >= 6 && mid < 18 ? 'midnight' : 'day') : HOURS;
+  if (hours !== 'night') q.set('hours', hours);
+  const show = Object.keys(SHOW).filter(k => SHOW[k]).join(','); // (the names need no escaping)
+  open(`${BASE}poster/${location.protocol === 'file:' ? 'index.html' : ''}?${q}&show=${show}`, '_blank', 'noopener');
+});
 $('c-sky').addEventListener('click', () => openSkyAt(moment.d));
 
 // ---------- the dome: the whole sky at one moment, in a window of its own ----------
