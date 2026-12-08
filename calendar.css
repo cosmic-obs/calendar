@@ -1,0 +1,224 @@
+/* The calendar's styles, shared by every edition (the page itself is built by chart.js).
+   Layout: the chart fills the screen above a bottom bar of menus (Chart, Days, Hours, then the edition's: Sun, Moon, Planets, Milky Way) and the dates, with sticky hour and date rulers. Zoom buttons sit bottom right, and the picked body's card floats over the chart. */
+:root {
+  color-scheme: dark;
+  --bg: #070d1a;
+  --panel: rgba(9, 15, 28, 0.92);
+  --line: rgba(147, 160, 181, 0.26);
+  --ink: #e3e9f2;
+  --soft: #93a0b5;
+  --accent: #5fd0dc;
+  --sky-0: #0b1426; --sky-1: #1e2a40; --sky-2: #3b4760; --sky-3: #77819a; --sky-4: #ffffff;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+html, body {
+  height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none;
+  background: var(--bg); color: var(--ink); font: 400 14px/1.45 var(--font-ui);
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+/* no double-tap zoom anywhere (taps and scrolling still work); the chart and the sky handle every gesture themselves */
+* { touch-action: manipulation; }
+/* the sky view opens over everything; while a night morphs into it the chart's controls step back */
+#skyframe { position: fixed; inset: 0; z-index: 10; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none; transition: opacity 0.35s; background: transparent; }
+#skyframe.on { opacity: 1; pointer-events: auto; }
+.toolbar, .zoom, .panel, .hover, .menu { transition: opacity 0.3s; }
+body.morphing .toolbar, body.morphing .zoom, body.morphing .panel, body.morphing .hover, body.morphing .menu { opacity: 0; pointer-events: none; }
+body.morphing #chart { pointer-events: none; }
+.pill.mini { padding: 5px 10px; font-size: 11px; align-self: center; }
+/* a finder's reticle, its hotspot at the centre: white over the sky, cyan over a line; a closed hand only while dragging */
+#chart { position: fixed; inset: 0; display: block; touch-action: none; cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='%23070d1a' stroke-opacity='0.85' stroke-width='3'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 1v6M12 17v6M1 12h6M17 12h6'/%3E%3C/g%3E%3Cg stroke='%23ffffff' stroke-width='1.25'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 1v6M12 17v6M1 12h6M17 12h6'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='1' fill='%23ffffff' stroke='%23070d1a' stroke-width='0.6'/%3E%3C/svg%3E") 12 12, crosshair; -webkit-user-select: none; user-select: none; }
+#chart.on-line { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='%23070d1a' stroke-opacity='0.85' stroke-width='3'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 1v6M12 17v6M1 12h6M17 12h6'/%3E%3C/g%3E%3Cg stroke='%235fd0dc' stroke-width='1.25'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 1v6M12 17v6M1 12h6M17 12h6'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='1' fill='%235fd0dc' stroke='%23070d1a' stroke-width='0.6'/%3E%3C/svg%3E") 12 12, crosshair; }
+#chart.dragging { cursor: grabbing; }
+/* now: a dot on tonight's row at the current time, with a ring pulsing out from it; hollow while it waits at the start
+   of the row through the day, when the time is off the chart. Placed by script; the canvas never has to redraw for it */
+.nowmark { position: fixed; z-index: 1; left: 0; top: 0; width: 0; height: 0; pointer-events: none; transition: opacity 0.3s; }
+.nowmark::before, .nowmark::after { content: ''; position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; }
+.nowmark::before { background: #ff5c7a; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(7, 13, 26, 0.7), 0 0 10px 2px rgba(255, 92, 122, 0.7); }
+.nowmark.waiting::before { background: var(--bg); border-color: #ff5c7a; }
+.nowmark::after { border: 2.5px solid #ff5c7a; animation: nowpulse 2s ease-out infinite; }
+@keyframes nowpulse { 0% { transform: scale(1); opacity: 1; } 60% { opacity: 0.55; } 100% { transform: scale(3.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nowmark::after { animation: none; transform: scale(1.8); opacity: 0.5; } }
+body.morphing .nowmark { opacity: 0; }
+
+.pill, .zbtn {
+  background: var(--panel); border: 1px solid var(--line); cursor: pointer;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.pill { border-radius: 999px; padding: 8px 13px; font: 500 12px/1 var(--font-data); }
+.toolbar {
+  position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px;
+  padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 9px) max(12px, env(safe-area-inset-left, 0px));
+  overflow-x: auto; scrollbar-width: none; background: var(--bg); border-top: 1px solid var(--line);
+}
+.toolbar::-webkit-scrollbar { display: none; }
+.toolbar .pill { flex: none; white-space: nowrap; }
+.sep { flex: none; width: 1px; height: 20px; margin-inline: 4px; background: var(--line); }
+.pill .n { margin-left: 6px; font-weight: 400; opacity: 0.7; }
+/* a menu's button in the bar: grey while nothing in it is drawn, lit while something is, filled while its menu is open */
+.menubtn { color: var(--soft); background: transparent; }
+.menubtn.lit { color: var(--ink); border-color: rgba(213, 220, 230, 0.5); }
+.menubtn[aria-expanded="true"] { color: var(--bg); background: #d5dce6; border-color: #d5dce6; }
+.menubtn::after { content: '▴'; margin-left: 6px; font-size: 9px; opacity: 0.65; }
+/* the open menu, just above the bar under its button: grouped items, each a box (or a round one for the hours) with a
+   line saying what it draws */
+.menu {
+  position: fixed; z-index: 4; width: min(340px, calc(100% - 16px)); box-sizing: border-box; padding: 6px; overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.menu h3 { margin: 9px 9px 3px; font: 500 10px var(--font-data); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
+.menu h3:first-child { margin-top: 5px; }
+.menu .item { display: grid; grid-template-columns: 16px 1fr; gap: 1px 10px; align-items: center; width: 100%; box-sizing: border-box; padding: 7px 9px; text-align: left; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.menu .item:hover:not(:disabled), .menu .item:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.menu .item:disabled { cursor: default; }
+.menu .item:disabled b, .menu .item:disabled .box { opacity: 0.4; }
+.menu .box { width: 15px; height: 15px; box-sizing: border-box; border: 1.5px solid var(--c, var(--soft)); border-radius: 4px; }
+.menu [aria-checked="true"] .box { border-color: var(--c, var(--accent)); background: var(--c, var(--accent)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='%23070d1a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center no-repeat; }
+.menu [role="menuitemradio"] .box { border-radius: 50%; }
+.menu [role="menuitemradio"][aria-checked="true"] .box { background: radial-gradient(circle, var(--bg) 0 2.6px, var(--accent) 3.2px); }
+.menu .item b { font: 500 13px var(--font-ui); }
+.menu .item .tag { float: right; margin-left: 10px; color: var(--soft); font: 400 11.5px var(--font-data); font-variant-numeric: tabular-nums; } /* what its button will say */
+.menu .item small { grid-column: 2; color: var(--soft); font: 400 11.5px/1.35 var(--font-ui); }
+/* a planet's row: drawn or not, and a button to pick it */
+/* the Days menu's first and last nights, with arrows a year back and on */
+.menu .span { display: flex; align-items: center; gap: 4px; padding: 0 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.menu .span b { flex: 1; text-align: center; font: 500 12.5px var(--font-data); font-variant-numeric: tabular-nums; }
+.menu .span button { flex: none; width: 36px; height: 32px; padding: 0; font-size: 18px; color: var(--ink); background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.menu .span button:hover:not(:disabled), .menu .span button:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.menu .span button:disabled { opacity: 0.25; cursor: default; }
+.menu .rule { margin: 5px 9px; border: 0; border-top: 1px solid var(--line); }
+/* the Height matrix: a row per body, its line, shading and contours as boxes in its colour, and for a planet a button
+   to pick it; the same columns in every menu */
+.menu .matrix { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 47px); align-items: center; padding: 0 2px 0 9px; }
+.menu .matrix .hd { padding: 0 0 2px; text-align: center; color: var(--soft); font: 500 8.5px var(--font-data); letter-spacing: 0.02em; text-transform: uppercase; }
+.menu .matrix .nm { overflow: hidden; color: var(--c); font: 500 13px var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
+/* a row's name, and in the planets' matrix a column's heading, turn the lot on or off */
+.menu .matrix button.nm, .menu .matrix button.hd { margin: 0; background: none; border: 0; border-radius: 7px; cursor: pointer; }
+.menu .matrix button.nm { height: 32px; margin-left: -6px; padding: 0 6px; text-align: left; }
+.menu .matrix button.hd { padding: 3px 0; }
+.menu .matrix button.nm:hover:not(:disabled), .menu .matrix button.nm:focus-visible, .menu .matrix button.hd:hover, .menu .matrix button.hd:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.menu .matrix button.hd:hover, .menu .matrix button.hd:focus-visible { color: var(--ink); }
+.menu .matrix button.nm:disabled { cursor: default; }
+.menu .cell { display: grid; place-items: center; height: 32px; padding: 0; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.menu .cell:hover:not(:disabled), .menu .cell:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.menu .cell:disabled { cursor: default; }
+.menu .cell:disabled .box { opacity: 0.3; }
+.menu .focus { display: grid; place-items: center; justify-self: center; width: 36px; height: 30px; padding: 0; color: var(--soft); background: none; border: 1px solid transparent; border-radius: 9px; cursor: pointer; }
+.menu .focus:hover:not(:disabled), .menu .focus:focus-visible { color: var(--c); background: rgba(255, 255, 255, 0.07); }
+.menu .focus[aria-pressed="true"] { color: var(--bg); background: var(--c); }
+.menu .focus:disabled { opacity: 0.25; cursor: default; }
+.menu .note { margin: 4px 9px 2px; color: var(--soft); font: 400 11.5px/1.35 var(--font-ui); }
+input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
+.zoom { position: fixed; z-index: 2; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(var(--bar-h, 52px) + 12px); display: grid; gap: 6px; }
+.zbtn { width: 40px; height: 40px; border-radius: 10px; font: 500 18px/1 var(--font-data); display: grid; place-items: center; }
+.hover {
+  position: fixed; z-index: 2; top: 32px; right: 12px; margin: 0; padding: 5px 9px; pointer-events: none;
+  font: 400 12px var(--font-data); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.panel {
+  position: fixed; z-index: 3; left: 12px; right: 12px; bottom: calc(var(--bar-h, 52px) + 10px);
+  max-width: 440px; margin-inline: auto; padding: 14px 16px 15px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  max-height: calc(100% - var(--bar-h, 52px) - 50px); overflow: auto;
+}
+@media (min-width: 900px) { .panel:not(.dialog) { left: auto; right: 64px; width: 400px; margin: 0; } }
+.panel-top { display: flex; align-items: baseline; gap: 8px; }
+.panel-top b { font: 600 17px var(--font-data); color: var(--accent); }
+.panel-top span { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x { background: none; border: 0; color: var(--soft); font-size: 22px; line-height: 1; padding: 0 2px; cursor: pointer; }
+.panel p { margin: 0; }
+.sub { color: var(--soft); font-size: 13px; margin-top: 2px !important; }
+/* the picked planet: what it looks like, then where it is at the moment under the mouse (or last tapped) */
+.panel.dialog.objcard { width: min(360px, calc(100% - 52px)); padding: 11px 13px 12px; }
+.objcard .panel-top b { font-size: 15px; }
+.obj-facts { margin: 2px 0 0 !important; color: var(--soft); font: 400 11px/1.45 var(--font-data); }
+.obj-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.objcard dl { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font: 400 12px/1.4 var(--font-data); font-variant-numeric: tabular-nums; }
+.objcard dt { color: var(--soft); }
+.objcard dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.objcard .yes { color: var(--accent); }
+.objcard dd.wrap { white-space: normal; }
+#c-dial { flex: none; width: 84px; height: 84px; }
+/* folded up, the card is its title bar and one line: when, and where it is */
+.x.fold { font-size: 20px; padding: 0 6px; align-self: center; }
+#c-brief, .objcard.folded #c-body { display: none; }
+.objcard.folded #c-brief { display: block; }
+#c-curve { display: block; width: 100%; height: 74px; margin-top: 8px; }
+
+.key h2 { margin: 0 0 2px; font: 600 16px var(--font-ui); }
+.key ul { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.key li { display: flex; align-items: center; gap: 10px; }
+.key i { flex: none; display: inline-block; width: 26px; height: 12px; border: 1px solid var(--line); border-radius: 2px; }
+.key i.l1 { height: 0; border: 0; border-top: 2px solid #f0b46a; }
+.key i.up, .key i.down { border: 0; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='12'%3E%3Cpath d='M1 8l3-3 3 3M10 8l3-3 3 3M19 8l3-3 3 3' fill='none' stroke='%23f0b46a' stroke-width='1.4'/%3E%3C/svg%3E"); }
+.key i.down { transform: scaleY(-1); }
+.key i.dot { width: 8px; height: 8px; border-radius: 50%; background: #f0b46a; border: 0; margin-inline: 9px; }
+.key i.vis { background: linear-gradient(90deg, rgba(240, 180, 106, 0.1), rgba(240, 180, 106, 0.25) 55%, rgba(240, 180, 106, 0.6) 55%); }
+.key i.vis10 { height: 0; border: 0; border-top: 1.5px solid rgba(240, 180, 106, 0.95); }
+.key i.nowk { width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: #ff5c7a; border: 1.5px solid #fff; margin-inline: 8px; }
+.key i.ml { height: 0; border: 0; border-top: 2px solid #e4eaf4; }
+.key i.mup { border: 0; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='12'%3E%3Cpath d='M2.7 8l3.3-3 3.3 3M16.7 8l3.3-3 3.3 3' fill='none' stroke='%23e4eaf4' stroke-width='1.3'/%3E%3C/svg%3E"); }
+.key i.sunl { height: 2.5px; border: 0; border-radius: 1px; background: #fff; box-shadow: 0 0 5px 2px rgba(255, 176, 70, 0.85); }
+.key i.conj { height: 12px; border: 0; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='12'%3E%3Cpath d='M0 6h26' stroke='%23ffc46e' stroke-opacity='0.5' stroke-width='5'/%3E%3Cpath d='M0 6h26' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='13' cy='6' r='4.2' fill='%23a59a6c' stroke='%23070d1a' stroke-width='1.2'/%3E%3C/svg%3E"); }
+.key i.gc { height: 7px; border: 0; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='7'%3E%3Cpath d='M0 1h26M3 6l2.5-2.5 2.5 2.5M18 6l2.5-2.5 2.5 2.5' fill='none' stroke='%23f290d2' stroke-width='1.4'/%3E%3C/svg%3E"); }
+.key i.mwup { height: 9px; border: 0; border-radius: 0; background: linear-gradient(transparent 4px, rgba(255, 196, 236, 0.9) 4px, rgba(255, 196, 236, 0.9) 5px, transparent 5px), rgba(255, 196, 236, 0.22); }
+.key i.anti { height: 0; border: 0; border-radius: 0; border-top: 2px solid #45e67f; }
+.key i.poles { height: 0; border: 0; border-radius: 0; border-top: 2px solid; border-image: linear-gradient(90deg, #3f7bff 50%, #ff3b4a 50%) 1; }
+.key i.mwlow { height: 0; border: 0; border-radius: 0; border-top: 2.5px dotted rgba(255, 196, 236, 0.9); }
+.key i.moon { background: linear-gradient(90deg, var(--sky-0), rgba(214, 224, 240, 0.6)), var(--sky-0); }
+.key i.shade { background: linear-gradient(90deg, transparent 58%, rgba(240, 160, 100, 0.95) 58%, rgba(240, 160, 100, 0.95) 64%, transparent 64%), linear-gradient(90deg, var(--sky-0), rgba(240, 160, 100, 0.6)), var(--sky-0); }
+.key i.pick { height: 0; border: 0; border-radius: 0; border-top: 2px solid rgb(95, 208, 220); }
+.key i.season { height: 0; border: 0; border-radius: 0; border-top: 1.5px dashed rgba(147, 160, 181, 0.9); }
+.key i.dst { width: 3px; height: 14px; border: 0; border-radius: 1px; background: #c3a6f0; margin-inline: 11px 12px; }
+.key i.sun { border-radius: 0; background: linear-gradient(90deg, #f2b290, #e8b2a2 3%, #d0b4c6 6%, #b2bede 10%, #a2c5e5 15%, #d2e3f3 50%, #fff 90%); }
+.key i.phases { width: 30px; height: 10px; border: 0; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='10'%3E%3Cg stroke='%23e4eaf4' stroke-width='1'%3E%3Ccircle cx='5' cy='5' r='3.8' fill='%230b1426'/%3E%3Ccircle cx='15' cy='5' r='3.8' fill='%230b1426'/%3E%3Cpath d='M15 1.2a3.8 3.8 0 0 1 0 7.6z' fill='%23e4eaf4'/%3E%3Ccircle cx='25' cy='5' r='3.8' fill='%23e4eaf4'/%3E%3C/g%3E%3C/svg%3E"); }
+.key p { color: var(--soft); font-size: 13px; }
+#placebtn { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
+.place h2 { margin: 0; font: 600 16px var(--font-ui); }
+.place form { display: flex; gap: 6px; margin: 12px 0 8px; }
+.place input {
+  flex: 1; min-width: 0; padding: 8px 13px; border-radius: 999px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04); color: var(--ink); font: 400 14px var(--font-ui);
+}
+.place ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; }
+.place ul:empty { display: none; }
+.place li { display: flex; align-items: center; gap: 2px; }
+.place li button { flex: 1; min-width: 0; text-align: left; background: none; border: 0; border-radius: 8px; padding: 7px 8px; cursor: pointer; }
+.place li button:hover, .place li button:focus-visible { background: rgba(255, 255, 255, 0.06); }
+.place li small, .place .now { display: block; color: var(--soft); font: 400 12px var(--font-data); }
+.place li .rm { flex: none; width: 32px; height: 32px; padding: 0; text-align: center; color: var(--soft); font-size: 18px; }
+.place .msg:empty { display: none; }
+/* the recent places, and a place by its latitude and longitude */
+.place h3 { margin: 12px 0 4px; font: 500 10px var(--font-data); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
+.place details { margin: 4px 0 12px; }
+.place summary { padding: 6px 0; color: var(--soft); font: 500 13px var(--font-ui); cursor: pointer; }
+.place details form { display: grid; gap: 8px; margin: 6px 0 0; }
+.place .ll { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.place label { display: grid; gap: 4px; color: var(--soft); font: 400 12px var(--font-ui); }
+.place details .pill { justify-self: start; }
+
+/* dialogs: placed by script (centred, or where last dragged) and anchored by their top edge, so growing content
+   extends downward instead of shifting them; dragged by the title bar */
+.panel.dialog {
+  left: 0; top: 0; right: auto; bottom: auto; margin: 0; max-width: none;
+  width: min(420px, calc(100% - 56px));
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+}
+.dialog .panel-top { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dialog .panel-top.dragging { cursor: grabbing; }
+/* the dome: the whole sky at the moment under the pointer, in a window of its own, dragged from anywhere on it */
+.panel.dialog.dome { --dome: min(280px, 64vw, calc(100vh - 230px)); width: calc(var(--dome) + 20px); box-sizing: border-box; padding: 8px 10px 9px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dome.dragging, .dome.dragging .panel-top { cursor: grabbing; }
+.dome .panel-top b { font: 600 13px var(--font-data); color: var(--ink); }
+.dome .panel-top span { font: 400 11.5px var(--font-data); color: var(--soft); font-variant-numeric: tabular-nums; }
+#dome-sky { display: block; width: var(--dome); height: var(--dome); margin-top: 2px; }
+#dome-cap { margin: 0 !important; color: var(--soft); font: 400 11px/1.45 var(--font-data); text-align: center; white-space: pre-line; font-variant-numeric: tabular-nums; }
+/* a toggle in the bar (Labels, Dome): grey while off, lit while on, as a menu's button is */
+.pill.toggle { color: var(--soft); background: transparent; }
+.pill.toggle[aria-pressed="true"] { color: var(--ink); border-color: rgba(213, 220, 230, 0.5); }

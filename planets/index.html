@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-edition="planets">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<script>
+  // the page zooms itself (pinch on the chart or sky), so Safari's own pinch zoom of the whole page is turned off
+  document.addEventListener('gesturestart', e => e.preventDefault());
+</script>
+<meta name="theme-color" content="#070d1a">
+<title>Planet Calendar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../calendar.css">
+</head>
+<body>
+<!-- the chart and its bar are built by chart.js, for the edition named above (see editions.js) -->
+<script src="../planets.js"></script>
+<script src="../astro.js"></script>
+<script src="../editions.js"></script>
+<script src="../bodies.js"></script>
+<script src="../chart.js"></script>
+</body>
+</html>
