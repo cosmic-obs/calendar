@@ -7,5 +7,8 @@ moonlight, a location picker and a view of the sky overhead. Three editions of o
 - the Moon Calendar, https://cosmic-obs.github.io/calendar/moon/
 - the Milky Way Calendar, https://cosmic-obs.github.io/calendar/milky-way/
 
+The Planet Calendar's Poster button opens https://cosmic-obs.github.io/calendar/poster/, the chart as it is drawn as a
+printable A2 poster, to save as a PDF or a 300 dpi image.
+
 The pages are published from the planet-calendar project. The calendar used to live at
 https://cosmic-obs.github.io/planets/, which now forwards here.
