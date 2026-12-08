@@ -1,8 +1,8 @@
 // The Planet Calendar as a printed poster: every night of a year for one place, from 4 pm to 9 am (or the whole day,
 // every line running on through the daylight to show what's overhead: noon to noon with &hours=day, midnight to
 // midnight with &hours=midnight). Each planet has
-// three lines (highest, rising, setting), as in the web chart, and so do the Moon and the centre of the Milky Way; two
-// more mark when the plane of the Milky Way stands upright through the zenith and when it lies lowest. Units are
+// three lines (highest, rising, setting), as in the web chart, and so do the Moon and the centre of the Milky Way (and
+// its anticentre and poles); a band marks when the plane of the Milky Way stands upright through the zenith. Units are
 // millimetres on an A2 sheet. The pure astronomy (the Sun, the Moon, the seasons) is astro.js, shared with the web chart;
 // the rest (the rows, the twilight, the lines) is worked out as the web chart does, here for the sheet.
 (async () => {
@@ -20,15 +20,16 @@ const isoDay = v => { const [y, m, d] = v.split('-').map(Number); return Date.UT
 const GLYPH = { Mercury: '☿', Venus: '♀︎', Mars: '♂︎', Jupiter: '♃', Saturn: '♄', Uranus: '⛢', Neptune: '♆' };
 const STYLES = {
   'claude-original': {
-    fonts: 'family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600',
+    fonts: 'family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,500&family=IBM+Plex+Sans:wght@300;400;500;600',
     roles: { label: { family: '"IBM Plex Sans"', w: [400, 500, 600] }, display: { family: '"IBM Plex Sans"', w: [400, 500, 600] }, num: { family: '"IBM Plex Mono"', w: [400, 500, 600] }, name: { family: '"IBM Plex Mono"', w: [400, 500, 600] } },
     paper: '#fff', ink: '#16202f', soft: '#5d6a7e', summer: '#9a6fe0', summerDark: '#c3a6f0',
     sky: ['#0b1426', '#1e2a40', '#3b4760', '#77819a'], moonlight: [214, 224, 240, 0.75], moonSwatch: '#8d97a8',
     grid: ['rgba(127, 138, 154, 0.42)', 'rgba(200, 208, 222, 0.75)', 'rgba(127, 138, 154, 0.2)', 'rgba(127, 138, 154, 0.55)'], // hours, midnight, weeks, months
     season: 'rgba(147, 160, 181, 0.85)', summerLine: 'rgba(154, 111, 224, 0.8)', full: 'rgba(240, 244, 251, 0.8)',
-    planets: {}, gc: '#f290d2', mw: '255, 196, 236', moon: '#e4eaf4', moonDay: 'rgba(110, 122, 146, 0.5)', moonDayAll: 'rgba(92, 104, 128, 0.85)', moonEdge: 'rgba(7, 13, 26, 0.55)',
+    points: { anti: ['#d4c2ff', 'Pale violet'], pole: ['#9282ff', 'Blue-violet'] },
+    planets: {}, gc: '#b48aff', mw: '180, 138, 255', moon: '#e4eaf4', moonDay: 'rgba(110, 122, 146, 0.5)', moonDayAll: 'rgba(92, 104, 128, 0.85)', moonEdge: 'rgba(7, 13, 26, 0.55)',
     nameHalo: 'rgba(9, 15, 28, 0.7)', darkHalo: 'rgba(9, 15, 28, 0.85)', frame: 'rgba(22, 32, 47, 0.35)',
-    lit: '#fff', words: { moon: 'Silver', gc: 'Pink', day: 'Grey', summer: 'lilac' },
+    lit: '#fff', words: { moon: 'Silver', gc: 'Violet', day: 'Grey', summer: 'lilac' },
     key: { edge: 'rgba(22, 32, 47, 0.3)', chip: 'rgba(9, 15, 28, 0.9)', full: 'rgba(240, 244, 251, 0.85)', moonDay: 'rgba(110, 122, 146, 0.6)' }, // the key's own shades, where they differ
   },
   // as an astronomer of the 1600s might have engraved it: sepia washes and hatching on parchment, Fell types, the
@@ -48,10 +49,10 @@ const STYLES = {
     grid: ['rgba(110, 80, 50, 0.45)', 'rgba(214, 192, 152, 0.7)', 'rgba(110, 80, 50, 0.18)', 'rgba(110, 80, 50, 0.5)'],
     season: 'rgba(140, 100, 62, 0.85)', summerLine: 'rgba(163, 58, 34, 0.75)', full: 'rgba(244, 234, 206, 0.78)',
     planets: { Mercury: '#d3cab6', Venus: '#f7eed6', Mars: '#ee6c45', Jupiter: '#efbe58', Saturn: '#dcd28e', Uranus: '#8ccaa8', Neptune: '#9db7ee' },
-    points: { anti: ['#a8d49a', 'Green'], npole: ['#8aa6e6', 'Blue'], spole: ['#e5806a', 'Red'] },
-    gc: '#eda0bb', mw: '244, 232, 210', moon: '#f4ead2', moonDay: 'rgba(95, 68, 42, 0.45)', moonEdge: 'rgba(30, 20, 12, 0.55)',
+    points: { anti: ['#ddd0ee', 'Pale violet'], pole: ['#a49ad8', 'Blue-violet'] },
+    gc: '#bfa6e0', mw: '200, 182, 232', moon: '#f4ead2', moonDay: 'rgba(95, 68, 42, 0.45)', moonEdge: 'rgba(30, 20, 12, 0.55)',
     nameHalo: 'rgba(34, 23, 14, 0.78)', darkHalo: 'rgba(34, 23, 14, 0.85)', frame: 'rgba(43, 27, 15, 0.8)',
-    lit: '#f7efdc', words: { moon: 'Pale', gc: 'Rose', day: 'Brown', summer: 'red' },
+    lit: '#f7efdc', words: { moon: 'Pale', gc: 'Violet', day: 'Brown', summer: 'red' },
     finish: () => agedPaper(),
   },
   // an 8-bit game: a black screen, pixel type, the sky dithered in a sunset's stripes, lines drawn in pixels
@@ -69,17 +70,17 @@ const STYLES = {
     grid: ['rgba(130, 120, 210, 0.38)', 'rgba(180, 170, 245, 0.65)', 'rgba(130, 120, 210, 0.16)', 'rgba(130, 120, 210, 0.48)'],
     season: 'rgba(170, 160, 235, 0.8)', summerLine: 'rgba(69, 224, 255, 0.75)', full: 'rgba(234, 242, 255, 0.72)',
     planets: { Mercury: '#c0bfd4', Venus: '#fff7da', Mars: '#ff4f4f', Jupiter: '#ffaa3c', Saturn: '#ffe85c', Uranus: '#55ffb2', Neptune: '#52b9ff' },
-    points: { anti: ['#55ff7a', 'Green'], npole: ['#4f7dff', 'Blue'], spole: ['#ff4f7b', 'Red'] },
-    gc: '#ff6edb', mw: '255, 110, 219', moon: '#eaf2ff', moonDay: 'rgba(146, 141, 194, 0.55)', moonEdge: 'rgba(0, 0, 0, 0.6)',
+    points: { anti: ['#dab4ff', 'Pale violet'], pole: ['#8a72ff', 'Blue-violet'] },
+    gc: '#b86cff', mw: '184, 108, 255', moon: '#eaf2ff', moonDay: 'rgba(146, 141, 194, 0.55)', moonEdge: 'rgba(0, 0, 0, 0.6)',
     nameHalo: 'rgba(0, 0, 0, 0.88)', darkHalo: 'rgba(0, 0, 0, 0.9)', frame: '#928dc2',
-    lit: '#f1f0ff', unlit: '#3b3766', words: { moon: 'White', gc: 'Magenta', day: 'Dim', summer: 'cyan' },
+    lit: '#f1f0ff', unlit: '#3b3766', words: { moon: 'White', gc: 'Violet', day: 'Dim', summer: 'cyan' },
     heads: ['THE SKY', 'PLANETS', 'THE MOON', 'MILKY WAY'],
     finish: () => arcadeScreen(),
   },
   // a flight-plan chart: a cockpit typeface, grey sky on drafting paper ruled in non-photo blue, 24-hour times,
   // registration marks
   mission: {
-    fonts: 'family=B612:ital,wght@0,400;0,700&family=B612+Mono:wght@400;700',
+    fonts: 'family=B612:ital,wght@0,400;0,700&family=B612+Mono:ital,wght@0,400;0,700;1,700',
     roles: {
       label: { family: '"B612"', w: [400, 400, 700], scale: 0.92 },
       display: { family: '"B612"', w: [700, 700, 700], scale: 0.86, upper: true, ls: 0.08 },
@@ -92,16 +93,16 @@ const STYLES = {
     grid: ['rgba(90, 165, 215, 0.5)', 'rgba(170, 212, 238, 0.85)', 'rgba(90, 165, 215, 0.22)', 'rgba(90, 165, 215, 0.55)'],
     season: 'rgba(140, 146, 153, 0.9)', summerLine: 'rgba(232, 80, 30, 0.8)', full: 'rgba(244, 245, 247, 0.8)',
     planets: { Mercury: '#bcc3ca', Venus: '#ffffff', Mars: '#ff4a2e', Jupiter: '#ffa22e', Saturn: '#ffdb4d', Uranus: '#55dcc5', Neptune: '#61a0ff' },
-    points: { anti: ['#3ee08a', 'Green'], npole: ['#4f86ff', 'Blue'], spole: ['#ff3b5c', 'Red'] },
-    gc: '#ff6cc6', mw: '255, 160, 214', moon: '#e8ecf0', moonDay: 'rgba(90, 95, 102, 0.5)', moonEdge: 'rgba(0, 0, 0, 0.55)',
+    points: { anti: ['#d4c0ff', 'Pale violet'], pole: ['#8b7fff', 'Blue-violet'] },
+    gc: '#b07cff', mw: '176, 124, 255', moon: '#e8ecf0', moonDay: 'rgba(90, 95, 102, 0.5)', moonEdge: 'rgba(0, 0, 0, 0.55)',
     nameHalo: 'rgba(10, 11, 13, 0.78)', darkHalo: 'rgba(10, 11, 13, 0.85)', frame: '#111316',
-    lit: '#fff', words: { moon: 'White', gc: 'Magenta', day: 'Grey', summer: 'orange' },
+    lit: '#fff', words: { moon: 'White', gc: 'Violet', day: 'Grey', summer: 'orange' },
     heads: ['01  Sky', '02  Planets', '03  Moon', '04  Milky Way'],
     finish: () => registration(),
   },
   // a risograph print: soft black ink, the twilight in halftone dots, fluorescent inks, and the grain of the drum
   riso: {
-    fonts: 'family=Archivo:wght@400;500;600&family=Archivo+Black&family=Archivo+Narrow:wght@500;600',
+    fonts: 'family=Archivo:wght@400;500;600&family=Archivo+Black&family=Archivo+Narrow:ital,wght@0,500;0,600;1,600',
     roles: {
       label: { family: '"Archivo"', w: [400, 500, 600] },
       display: { family: '"Archivo Black"', w: [400, 400, 400], upper: true },
@@ -114,16 +115,16 @@ const STYLES = {
     grid: ['rgba(120, 118, 128, 0.45)', 'rgba(222, 220, 228, 0.7)', 'rgba(120, 118, 128, 0.2)', 'rgba(120, 118, 128, 0.55)'],
     season: 'rgba(44, 43, 49, 0.6)', summerLine: 'rgba(0, 120, 191, 0.85)', full: 'rgba(246, 244, 238, 0.85)',
     planets: { Mercury: '#cbc6be', Venus: '#fff5aa', Mars: '#ff6c3d', Jupiter: '#ffb511', Saturn: '#ffe800', Uranus: '#78e0c6', Neptune: '#62b6f7' },
-    points: { anti: ['#3fd18a', 'Green'], npole: ['#5aa0f0', 'Blue'], spole: ['#ff5a6e', 'Red'] },
-    gc: '#ff48b0', mw: '255, 72, 176', moon: '#f6f4ee', moonDay: 'rgba(44, 43, 49, 0.4)', moonEdge: 'rgba(20, 20, 24, 0.5)',
+    points: { anti: ['#c6b3e8', 'Pale violet'], pole: ['#7c76cf', 'Blue-violet'] },
+    gc: '#9d7ad2', mw: '157, 122, 210', moon: '#f6f4ee', moonDay: 'rgba(44, 43, 49, 0.4)', moonEdge: 'rgba(20, 20, 24, 0.5)',
     nameHalo: 'rgba(30, 29, 34, 0.8)', darkHalo: 'rgba(30, 29, 34, 0.85)', frame: '#26252b',
-    lit: '#f6f4ee', words: { moon: 'White', gc: 'Pink', day: 'Grey', summer: 'blue' },
+    lit: '#f6f4ee', words: { moon: 'White', gc: 'Violet', day: 'Grey', summer: 'blue' },
     finish: () => risoGrain(),
   },
   // for the telescope: red alone on black, readable by a red torch without spoiling dark-adapted eyes. The planets
   // differ in tint and in the dashes of their highest lines.
   nightvision: {
-    fonts: 'family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=Barlow+Semi+Condensed:wght@500;600',
+    fonts: 'family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&family=Barlow+Semi+Condensed:ital,wght@0,500;0,600;1,600',
     roles: {
       label: { family: '"Barlow"', w: [400, 500, 600] },
       display: { family: '"Barlow Condensed"', w: [600, 600, 600], scale: 1.15, upper: true, ls: 0.05 },
@@ -136,8 +137,8 @@ const STYLES = {
     season: 'rgba(220, 80, 60, 0.7)', summerLine: 'rgba(255, 154, 116, 0.7)', full: 'rgba(255, 110, 90, 0.5)',
     planets: { Mercury: '#c4473a', Venus: '#ffb8a4', Mars: '#ff3a24', Jupiter: '#ff7d55', Saturn: '#ff5c3e', Uranus: '#d84c3c', Neptune: '#bd4131' },
     sunColor: '#ff9a74', sunGlow: '255, 120, 90', sunCore: '#ffd0c0',
-    points: { anti: ['#ff8c78', 'Dash-dot-dot', '3 0.6 0.3 0.6 0.3 0.6'], npole: ['#e0604c', 'Fine dots', '0.15 0.5'], spole: ['#c8503e', 'Long dashes', '3 1.2'] },
     dash: { Mercury: '0.35 0.9', Saturn: '2.4 0.9', Uranus: '1.4 0.7 0.3 0.7', Neptune: '0.8 0.8' },
+    points: { anti: ['#ffc4b8', 'Pale red'], pole: ['#d0503e', 'Dark red'] },
     gc: '#ff9484', mw: '255, 110, 90', moon: '#ff9f8a', moonDay: 'rgba(255, 90, 70, 0.32)', moonEdge: 'rgba(0, 0, 0, 0.6)',
     nameHalo: 'rgba(0, 0, 0, 0.85)', darkHalo: 'rgba(0, 0, 0, 0.88)', frame: 'rgba(255, 90, 69, 0.6)',
     lit: '#ffb8a4', unlit: '#000', words: { moon: 'Pale', gc: 'Light red', day: 'Dim', summer: 'orange', sun: 'Orange' },
@@ -146,7 +147,7 @@ const STYLES = {
   // black ink alone: greys from charcoal night to white day, a geometric sans, and the planets told apart by their
   // shade and the dashes of their highest lines (Venus and Jupiter, the brightest, solid)
   greyscale: {
-    fonts: 'family=Jost:wght@400;500;600;700&family=DM+Mono:wght@400;500',
+    fonts: 'family=Jost:ital,wght@0,400;0,500;0,600;0,700;1,500&family=DM+Mono:wght@400;500',
     roles: {
       label: { family: '"Jost"', w: [400, 500, 600], scale: 1.04 },
       display: { family: '"Jost"', w: [600, 600, 700], upper: true, ls: 0.06 },
@@ -159,8 +160,8 @@ const STYLES = {
     season: 'rgba(150, 150, 150, 0.85)', summerLine: 'rgba(74, 74, 74, 0.8)', full: 'rgba(246, 246, 246, 0.8)',
     planets: { Mercury: '#c4c4c4', Venus: '#ffffff', Mars: '#e2e2e2', Jupiter: '#f0f0f0', Saturn: '#d4d4d4', Uranus: '#b4b4b4', Neptune: '#a6a6a6' },
     sunColor: '#d9d9d9', sunGlow: '190, 190, 190',
-    points: { anti: ['#cfcfcf', 'Dash-dot-dot', '3 0.6 0.3 0.6 0.3 0.6'], npole: ['#bdbdbd', 'Fine dots', '0.15 0.5'], spole: ['#e6e6e6', 'Long dashes', '3.2 1.2'] },
     dash: { Mercury: '0.3 0.85', Mars: '2.6 0.8', Saturn: '1.3 0.7', Uranus: '1.5 0.6 0.3 0.6', Neptune: '0.6 0.6' },
+    points: { anti: ['#f4f4f4', 'Near white'], pole: ['#a3a3a3', 'Mid grey'] },
     gc: '#d6d6d6', mw: '232, 232, 232', moon: '#f4f4f4', moonDay: 'rgba(96, 96, 96, 0.5)', moonDayAll: 'rgba(80, 80, 80, 0.85)', moonEdge: 'rgba(0, 0, 0, 0.55)',
     nameHalo: 'rgba(16, 16, 16, 0.72)', darkHalo: 'rgba(16, 16, 16, 0.85)', frame: 'rgba(20, 20, 20, 0.45)',
     lit: '#fff', words: { moon: 'White', gc: 'Pale grey', day: 'Grey', summer: 'dark grey', sun: 'Light grey' },
@@ -173,7 +174,7 @@ const STYLES = {
   // grey, sunset, sunrise and the twilight levels as fine outlines, no moonlight wash, and dark lines told apart by
   // their dashes, as in greyscale
   'toner-saver': {
-    fonts: 'family=Jost:wght@400;500;600&family=DM+Mono:wght@400;500',
+    fonts: 'family=Jost:ital,wght@0,400;0,500;0,600;1,500&family=DM+Mono:wght@400;500',
     roles: {
       label: { family: '"Jost"', w: [400, 500, 500], scale: 1.04 },
       display: { family: '"Jost"', w: [500, 500, 600], upper: true, ls: 0.06 },
@@ -188,8 +189,8 @@ const STYLES = {
     season: 'rgba(0, 0, 0, 0.45)', summerLine: 'rgba(0, 0, 0, 0.4)', full: 'rgba(0, 0, 0, 0.09)',
     planets: { Mercury: '#5a5a5a', Venus: '#111', Mars: '#333', Jupiter: '#222', Saturn: '#444', Uranus: '#6a6a6a', Neptune: '#6a6a6a' },
     sunColor: '#555', sunGlow: '0, 0, 0', sunCore: '#444',
-    points: { anti: ['#555', 'Dash-dot-dot', '3 0.6 0.3 0.6 0.3 0.6'], npole: ['#666', 'Fine dots', '0.15 0.5'], spole: ['#444', 'Long dashes', '3.2 1.2'] },
     dash: { Mercury: '0.3 0.85', Mars: '2.6 0.8', Saturn: '1.3 0.7', Uranus: '1.5 0.6 0.3 0.6', Neptune: '0.6 0.6' },
+    points: { anti: ['#999', 'Light grey'], pole: ['#5c5c5c', 'Dark grey'] },
     gc: '#777', mw: '130, 130, 130', moon: '#8a8a8a', moonDay: 'rgba(120, 120, 120, 0.55)', moonDayAll: 'rgba(110, 110, 110, 0.8)', moonEdge: 'rgba(0, 0, 0, 0)',
     nameHalo: 'rgba(255, 255, 255, 0.92)', darkHalo: 'rgba(255, 255, 255, 0.92)', frame: 'rgba(0, 0, 0, 0.45)',
     lit: '#fff', unlit: '#aaa', words: { moon: 'Grey', gc: 'Mid grey', day: 'Pale grey', summer: 'grey', full: 'Grey', sun: 'Dark grey' },
@@ -199,14 +200,17 @@ const STYLES = {
   },
 };
 const STYLE = STYLES[Q.get('style')] ? Q.get('style') : 'claude-original', TH = STYLES[STYLE];
+// the Milky Way's names set apart from the planets': in italics, or upright where the names are italic already
+const GALAXY_STYLE = TH.roles.name.style === 'italic' ? 'normal' : 'italic';
 // what's drawn: as the calendar had it when its Poster button opened this (&show=, the options that were on, by the
 // chart's names: atmosphere, gridHours, gridDates, seasons, summerTime, labels, sun.shade, sun.contours, moon.high,
 // moon.rise, moon.phases, moon.light, mars.high, mars.rise …, mw-centre.high, mw-centre.rise, mw-anticentre.high …,
-// mw-npole.high …, mw-spole.high …, mw-plane.upright, mw-plane.lowest, sun.high and sun.rise), or without it the whole
-// design (all of them but the anticentre, the poles and the Sun's rising and setting). The chart's other options (the
+// mw-npole.high …, mw-spole.high …, mw-plane.upright, sun.high and sun.rise), or without it the whole design (all of
+// them but the anticentre, the poles and the Sun's rising and setting, except the highest line of the pole on the
+// place's side, where the Milky Way lies lowest). The chart's other options (the
 // bodies' shading and contours, the picked night and now) have nothing here to draw.
 const SHOWN = Q.has('show') ? new Set(Q.get('show').split(',')) : null;
-const shown = k => (SHOWN ? SHOWN.has(k) : !/^mw-(anticentre|npole|spole)\.|^sun\.rise$/.test(k));
+const shown = k => (SHOWN ? SHOWN.has(k) : k === (PLACE.lat >= 0 ? 'mw-npole.high' : 'mw-spole.high') || !/^mw-(anticentre|npole|spole)\.|^sun\.rise$/.test(k));
 const ATMOS = shown('atmosphere'), LABELS = shown('labels'), SUMMER_ON = shown('summerTime'), PHASES = shown('moon.phases'), MOONLIGHT = shown('moon.light');
 // a body's lines as chosen: its highest (the chart's .high), and its rising and setting (.rise)
 const keepLines = (o, id) => { if (!shown(`${id}.high`)) o.lines.transit = []; if (!shown(`${id}.rise`)) o.lines.rise = o.lines.set = []; return o; };
@@ -421,23 +425,26 @@ function fixed(raH, decD) {
   if (o.highest > HORIZON) for (let d = 1; d <= N; d++) o.transit[d] = transitHour(ra, d); // (none if it's never up)
   return o;
 }
-// the centre of the Milky Way (Sagittarius A*), and the galactic pole on the side of the sky above the place: the plane
+// The Milky Way, all in its style's violets (or its one ink's shades), so it reads as one thing apart from the planets,
+// named in italics; as on the calendar, each point's lines over a haze as thick as the Milky Way is there, at a weight
+// to match: the centre's boldest and haziest, the anticentre's paler and fainter, the poles' thin, with hardly any.
+// The centre of the Milky Way (Sagittarius A*), and the galactic pole on the side of the sky above the place: the plane
 // of the Milky Way stands upright, through the zenith, when that pole is on the horizon, and lies lowest when it's highest
-const GC = Object.assign(fixed(17 + 45 / 60 + 40.04 / 3600, -(29 + 0 / 60 + 28.1 / 3600)), { id: 'Galactic centre', color: TH.gc });
+const GC = Object.assign(fixed(17 + 45 / 60 + 40.04 / 3600, -(29 + 0 / 60 + 28.1 / 3600)), { id: 'Galactic centre', key: 'mw-centre', color: TH.gc, word: TH.words.gc, galaxy: true, haze: 1, lw: 0.5, cw: 0.3 });
 GC.rise = crossings(GC, HORIZON, 1);
 GC.set = crossings(GC, HORIZON, -1);
 GC.lines = Object.fromEntries(KINDS.map(k => [k, runsOf(GC[k], drawnAt)]));
 keepLines(GC, 'mw-centre');
 // the anticentre, straight opposite the centre, and the Milky Way's north and south poles, the axis of its disc: points
-// of reference, as on the calendar, rising and setting at 0°. Each in its style's colour and word for it (and a dash,
-// where its colours are too alike to tell apart), or the calendar's green, blue and red.
-const POINT_LOOK = { anti: ['#45e67f', 'Green'], npole: ['#3f7bff', 'Blue'], spole: ['#ff3b4a', 'Red'], ...TH.points };
+// of reference, as on the calendar, rising and setting at 0°. The pole on the place's side (low) is highest when the
+// plane lies lowest.
 const POINTS = [
-  ['mw-anticentre', 'Anticentre', 'anti', 5 + 45 / 60 + 40.04 / 3600, 29 + 28.1 / 3600, 'the anticentre, opposite the centre'],
-  ['mw-npole', 'N pole', 'npole', 12 + 51 / 60 + 26.28 / 3600, 27 + 7 / 60 + 41.7 / 3600, 'its north pole, the axis of its disc'],
-  ['mw-spole', 'S pole', 'spole', 51 / 60 + 26.28 / 3600, -(27 + 7 / 60 + 41.7 / 3600), 'its south pole, the axis of its disc'],
-].filter(([key]) => linesOn(key)).map(([key, id, look, ra, dec, what]) => {
-  const [color, word, dash] = POINT_LOOK[look], o = Object.assign(fixed(ra, dec), { key, id, color, word, dash, what });
+  ['mw-anticentre', 'Galactic Anticentre', 'anti', 5 + 45 / 60 + 40.04 / 3600, 29 + 28.1 / 3600, 'the anticentre, opposite the centre', false],
+  ['mw-npole', 'Galactic North Pole', 'pole', 12 + 51 / 60 + 26.28 / 3600, 27 + 7 / 60 + 41.7 / 3600, 'its north pole', LAT >= 0],
+  ['mw-spole', 'Galactic South Pole', 'pole', 51 / 60 + 26.28 / 3600, -(27 + 7 / 60 + 41.7 / 3600), 'its south pole', LAT < 0],
+].filter(([key]) => linesOn(key)).map(([key, id, look, ra, dec, what, low]) => {
+  const [color, word] = TH.points[look], [haze, lw, cw] = look === 'anti' ? [0.45, 0.36, 0.26] : [0.12, 0.28, 0.22];
+  const o = Object.assign(fixed(ra, dec), { key, id, look, color, word, galaxy: true, haze, lw, cw, what, low });
   if (o.highest <= 0) o.transit.fill(NaN);
   o.rise = crossings(o, 0, 1);
   o.set = crossings(o, 0, -1);
@@ -455,7 +462,6 @@ const UPRIGHT = [1, -1].map(dir => {
   return { runs, ends: ends.join('–'), text: `Milky Way upright ${ends.join('–')}` };
 });
 if (!shown('mw-plane.upright')) for (const u of UPRIGHT) u.runs = [];
-const LOWEST = shown('mw-plane.lowest') ? runsOf(POLE.transit, drawnAt) : [];
 
 // ---------- the sheet ----------
 const svg = document.getElementById('poster'), NS = 'http://www.w3.org/2000/svg';
@@ -494,6 +500,7 @@ const qx = (x, f = Math.round) => PLOT.x + f((x - PLOT.x) / CXW) * CXW;
   const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `https://fonts.googleapis.com/css2?${TH.fonts}&display=swap` });
   await new Promise(ok => { link.onload = ok; link.onerror = ok; document.head.append(link); });
   const specs = Object.values(TH.roles).flatMap(r => [...new Set(r.w)].map(w => [`${r.style || 'normal'} ${w} 10px ${r.family.split(',')[0]}`, 'Aa0']));
+  specs.push([`${GALAXY_STYLE} ${TH.roles.name.w[1]} 10px ${TH.roles.name.family.split(',')[0]}`, 'Aa0']); // the Milky Way's names
   await Promise.all([...specs, ...(TH.loads || [])].map(([f, s]) => document.fonts.load(f, s)));
   await document.fonts.ready;
 }
@@ -772,9 +779,9 @@ function slice(tr, a, b) {
 const pathOf = pts => 'M' + pts.map(p => `${f2(p[0])} ${f2(p[1])}`).join('L');
 const inGap = (gaps, s, pad = 0) => gaps.some(([a, b]) => s > a - pad && s < b + pad);
 // a line through the runs, leaving out the gaps (arc-length intervals, a list per run) where names sit. In pixels (the
-// arcade) it's a bar along each night's row, as wide as the line moves across it, on the five-minute grid; `every`
-// keeps one row in so many, for a dotted line.
-function polyline(runs, gaps = [], every = 1) {
+// arcade) it's a bar along each night's row, as wide as the line moves across it (and pad more either side), on the
+// five-minute grid; `every` keeps one row in so many, for a dotted line.
+function polyline(runs, gaps = [], every = 1, pad = 0) {
   let out = '';
   if (TH.pixel) {
     runs.forEach((r, k) => {
@@ -782,8 +789,8 @@ function polyline(runs, gaps = [], every = 1) {
       p.forEach(([x, y], i) => {
         if (inGap(g, tr.cum[i], 0.8) || Math.round(r[i][0]) % every) return;
         const a = i ? (p[i - 1][0] + x) / 2 : x, b = i < p.length - 1 ? (p[i + 1][0] + x) / 2 : x;
-        const l = qx(Math.min(a, b), Math.floor);
-        let rr = qx(Math.max(a, b), Math.ceil);
+        const l = qx(Math.min(a, b) - pad, Math.floor);
+        let rr = qx(Math.max(a, b) + pad, Math.ceil);
         if (rr - l < CXW / 2) rr = l + CXW;
         out += `M${f2(l)} ${f2(y)}H${f2(rr)}`;
       });
@@ -840,8 +847,8 @@ const lineGroup = (o, { lw = 0.45, cw = 0.3, chev, opacity = 1, parent = chart, 
   draw(o.color, 0);
   return g;
 };
-// the Milky Way's plane, overhead as a soft band (its fine centre line, and the dotted line where it's lowest, come
-// later, broken for their names; its centre's lines go with the planets', named)
+// the Milky Way's plane, overhead as a soft band (its fine centre line comes later, broken for its names; its centre's
+// and points' lines go with the planets', named)
 dayNight((col, parent) => {
   const g = el('g', { fill: 'none', 'stroke-linecap': CAP }, parent);
   for (const u of UPRIGHT) el('path', { d: polyline(u.runs), stroke: col(`rgba(${TH.mw}, ${col === deepen ? 0.12 : 0.22})`), 'stroke-width': 2.4 }, g);
@@ -850,8 +857,8 @@ dayNight((col, parent) => {
 // ---------- names and notes on the chart, never overlapping each other or crossing a line ----------
 const labels = el('g'), placed = [];
 const NAME_FS = 2.3;
-function measure(s, role, size, w = 1) {
-  const t = text(svg, role, size, w, { x: -100, y: -100 }, s), len = t.getComputedTextLength();
+function measure(s, role, size, w = 1, style) {
+  const t = text(svg, role, size, w, { x: -100, y: -100, 'font-style': style }, s), len = t.getComputedTextLength();
   t.remove();
   return len;
 }
@@ -963,7 +970,6 @@ for (const kind of KINDS) runObstacles(SUNL.lines[kind], `Sun:${kind}`, kind ===
 for (const kind of KINDS) runObstacles(GC.lines[kind], `gc:${kind}`, 0);
 runObstacles(MOON.lines.transit, 'moon:transit', 0.2); // not its sparse chevrons: those under a name are left out
 UPRIGHT.forEach((u, j) => runObstacles(u.runs, `upright${j}:transit`, 1.2));
-runObstacles(LOWEST, 'lowest:transit', 0.3);
 for (const o of POINTS) for (const kind of KINDS) runObstacles(o.lines[kind], `${o.key}:${kind}`, 0);
 const distSeg = (px, py, sg) => {
   const vx = sg.x2 - sg.x1, vy = sg.y2 - sg.y1, u = clamp(((px - sg.x1) * vx + (py - sg.y1) * vy) / (vx * vx + vy * vy || 1), 0, 1);
@@ -989,7 +995,7 @@ for (let k = 4; k <= 64; k += 4) NUDGE.push(k, -k);
 // texts: the name, then shorter ones to fall back on where it won't fit
 function nameGaps(o, kind, base, id, shorter = []) {
   if (!LABELS) return o.lines[kind].map(() => []);
-  const texts = [kind === 'transit' ? base : `${base} ${kind === 'rise' ? 'Rise' : 'Set'}`, ...shorter].map(s => ({ text: caseOf('name', s), half: measure(s, 'name', NAME_FS) / 2 + 1 })), every = 130;
+  const texts = [kind === 'transit' ? base : `${base} ${kind === 'rise' ? 'Rise' : 'Set'}`, ...shorter].map(s => ({ text: caseOf('name', s), half: measure(s, 'name', NAME_FS, 1, o.galaxy ? GALAXY_STYLE : null) / 2 + 1 })), every = 130;
   return o.lines[kind].map((r, ri) => {
     const tr = track(r), gaps = [];
     const n = Math.max(1, Math.round(tr.total / every)), step = tr.total / n;
@@ -1037,13 +1043,12 @@ const CHEV = { gap: 3.4 }; // the planets' and the galactic centre's chevrons
 const GAPS = PLANETS.map(o => Object.fromEntries(KINDS.map(k => [k, nameGaps(o, k, nameOf(o), o.id)])));
 const SUN_GAPS = Object.fromEntries(KINDS.map(k => [k, nameGaps(SUNL, k, 'Sun', 'Sun')]));
 const GC_GAPS = Object.fromEntries(KINDS.map(k => [k, nameGaps(GC, k, 'Galactic Centre', 'gc')]));
-const POINT_GAPS = POINTS.map(o => Object.fromEntries(KINDS.map(k => [k, nameGaps(o, k, o.id, o.key)])));
-// the upright Milky Way, named with where it meets the horizon, on the fine line down the middle of its band
-// (and lowest, with its tilt), as the calendar names them
-const UP_GAPS = UPRIGHT.map((u, j) => nameGaps({ color: `rgb(${TH.mw})`, lines: { transit: u.runs } }, 'transit', `Milky Way upright ${u.ends}`, `upright${j}`, [`Milky Way ${u.ends}`, u.ends]));
+// named as the centre is, Galactic …; a pole's highest line as Galactic N Pole where the whole name won't fit
+const POINT_GAPS = POINTS.map(o => Object.fromEntries(KINDS.map(k => [k, nameGaps(o, k, o.id, o.key, k === 'transit' && o.look === 'pole' ? [o.id.replace(/(North|South) /, m => `${m[0]} `)] : [])])));
+// the upright Milky Way, named with where it meets the horizon, on the fine line down the middle of its band, as the
+// calendar names it
+const UP_GAPS = UPRIGHT.map((u, j) => nameGaps({ color: `rgb(${TH.mw})`, galaxy: true, lines: { transit: u.runs } }, 'transit', `Milky Way upright ${u.ends}`, `upright${j}`, [`Milky Way ${u.ends}`, u.ends]));
 dayNight((col, parent) => UPRIGHT.forEach((u, j) => el('path', { d: polyline(u.runs, UP_GAPS[j]), stroke: col(`rgba(${TH.mw}, 0.85)`), 'stroke-width': TH.pixel ? 0.3 : 0.22, fill: 'none', 'stroke-linecap': CAP }, parent)), chart);
-const tilt = `tilted ${Math.round(TILT_MIN)}°`, LOW_GAPS = nameGaps({ color: `rgb(${TH.mw})`, lines: { transit: LOWEST } }, 'transit', `Milky Way lowest, ${tilt}`, 'lowest', [`lowest, ${tilt}`]);
-dayNight((col, parent) => el('path', { d: polyline(LOWEST, LOW_GAPS, TH.pixel ? 2 : 1), stroke: col(`rgba(${TH.mw}, 0.9)`), 'stroke-width': TH.pixel ? ROW * 0.5 : 0.6, 'stroke-dasharray': TH.pixel ? null : '0.01 1.4', fill: 'none', 'stroke-linecap': CAP }, parent), chart);
 // the lines, layered as on the calendar: the Sun's rising and setting, the Milky Way's centre and points, the planets
 // (the faint two a little fainter); the Sun's noon over them, but for Mercury's and Venus's rows when they're nearer
 // than the Sun, drawn over it; then the Moon's over them all, and all the names over everything. With part 'far', only
@@ -1053,6 +1058,8 @@ const named = (o, gaps, lw, cw, opacity, part = null) => {
   const rows = part && o.nearRows?.length ? o.nearRows : null;
   if (part === 'near' && !rows) return;
   const paths = [o.glow ? '' : polyline(o.lines.transit, gaps.transit), chevrons(o.lines.rise, -1, CHEV, gaps.rise), chevrons(o.lines.set, 1, CHEV, gaps.set)];
+  // the Milky Way's: a haze under all its lines, as thick as the Milky Way is there (in pixels, wider bars)
+  const haze = o.galaxy ? KINDS.map(k => polyline(o.lines[k], [], 1, Math.round(1 + 3 * o.haze) * CXW)).join('') : '';
   let parent = chart;
   if (rows) {
     const id = `rows${defs.childElementCount}`, cut = rows.map(([a, b]) => `M${PLOT.x - 1} ${f2(Y(a))}h${PLOT.w + 2}V${f2(Y(b + 1))}H${PLOT.x - 1}Z`).join('');
@@ -1060,8 +1067,10 @@ const named = (o, gaps, lw, cw, opacity, part = null) => {
     parent = el('g', { 'clip-path': `url(#${id})` }, chart);
   }
   dayNight((col, p) => {
-    const g = el('g', { fill: 'none', stroke: col(o.color), 'stroke-linecap': CAP, 'stroke-linejoin': 'round', opacity }, p);
-    if (paths[0]) el('path', { d: paths[0], 'stroke-width': lw, 'stroke-dasharray': o.dash ?? TH.dash?.[o.id] }, g);
+    // (in the daylight, where every line deepens, the Milky Way's fainter points fainter still, so the centre stays first)
+    const g = el('g', { fill: 'none', stroke: col(o.color), 'stroke-linecap': CAP, 'stroke-linejoin': 'round', opacity: o.galaxy && col === deepen ? f2(opacity * (0.55 + 0.45 * o.haze)) : opacity }, p);
+    if (haze) el('path', { d: haze, 'stroke-width': TH.pixel ? lw : f2(0.6 + 1.4 * o.haze), 'stroke-opacity': f2((0.06 + 0.2 * o.haze) * (col === deepen ? 0.65 : 1)) }, g);
+    if (paths[0]) el('path', { d: paths[0], 'stroke-width': lw, 'stroke-dasharray': TH.dash?.[o.id] }, g);
     el('path', { d: paths[1], 'stroke-width': cw }, g);
     el('path', { d: paths[2], 'stroke-width': cw }, g);
   }, parent);
@@ -1077,8 +1086,8 @@ function sunNoon() {
   el('path', { d, stroke: TH.sunCore || '#fff', 'stroke-width': f2(LW(2.6 * u)) }, g);
 }
 named(SUNL, SUN_GAPS, 0.5, 0.32, 0.92);
-named(GC, GC_GAPS, 0.4, 0.28, 1);
-POINTS.forEach((o, i) => named(o, POINT_GAPS[i], 0.4, 0.28, 1));
+named(GC, GC_GAPS, GC.lw, GC.cw, 1);
+POINTS.forEach((o, i) => named(o, POINT_GAPS[i], o.lw, o.cw, 1));
 PLANETS.forEach((o, i) => named(o, GAPS[i], 0.5, 0.32, o.faint ? 0.8 : 0.95, SUN_NOON ? 'far' : null));
 if (SUN_NOON) {
   sunNoon();
@@ -1098,7 +1107,7 @@ names.forEach(({ o, seg, text }, i) => {
   el('path', { id: `name${i}`, d: pathOf(pts) }, defs);
   // right round the day, a name mostly in the daylight is in the deeper shade, haloed with the daylight
   const inDay = ALLDAY && ATMOS && pts.filter(([x, y]) => !atNight(clamp(Math.floor(1 + (y - PLOT.y) / ROW), 1, N), T0 + (x - PLOT.x) / PLOT.w * (T1 - T0))).length > pts.length / 2;
-  const t = el('text', { ...fontOf('name', NAME_FS, 1), fill: inDay ? deepen(o.color) : o.color, dy: f2(NAME_FS * 0.35), opacity: o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) }, chart);
+  const t = el('text', { ...fontOf('name', NAME_FS, 1), ...(o.galaxy ? { 'font-style': GALAXY_STYLE } : {}), fill: inDay ? deepen(o.color) : o.color, dy: f2(NAME_FS * 0.35), opacity: o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) }, chart);
   el('textPath', { href: `#name${i}`, startOffset: '50%', 'text-anchor': 'middle' }, t, text);
 });
 for (const m of PHASE_MARKS) {
@@ -1178,9 +1187,9 @@ const key = el('g', { fill: INK });
 // from the left; in each, a row for each thing drawn.
 const KY = 534, COLS = [18, 112, 212, 312], HEADS = TH.heads || ['The sky', 'The planets', 'The Moon', 'The Milky Way'], W = TH.words;
 const PLANETS_ON = PLANETS.filter(p => linesOn(p.id.toLowerCase())), planetsHas = k => PLANETS_ON.some(p => shown(`${p.id.toLowerCase()}.${k}`));
-const MOON_LINES = linesOn('moon'), GC_ON = linesOn('mw-centre'), UPRIGHT_ON = shown('mw-plane.upright'), LOWEST_ON = shown('mw-plane.lowest');
+const MOON_LINES = linesOn('moon'), GC_ON = linesOn('mw-centre'), UPRIGHT_ON = shown('mw-plane.upright');
 const MOONLIT = !!TH.moonlight && MOONLIGHT;
-const KEY_COLS = ['sky', 'planets', 'moon', 'mw'].filter(c => ({ sky: true, planets: PLANETS_ON.length > 0, moon: MOON_LINES || PHASES || MOONLIT, mw: GC_ON || POINTS.length || UPRIGHT_ON || LOWEST_ON })[c]);
+const KEY_COLS = ['sky', 'planets', 'moon', 'mw'].filter(c => ({ sky: true, planets: PLANETS_ON.length > 0, moon: MOON_LINES || PHASES || MOONLIT, mw: GC_ON || POINTS.length || UPRIGHT_ON })[c]);
 const colX = c => COLS[KEY_COLS.indexOf(c)], colEnd = c => COLS[KEY_COLS.indexOf(c) + 1] ?? 412;
 const head = c => text(key, 'display', 3.3, 2, { x: colX(c), y: KY }, HEADS[['sky', 'planets', 'moon', 'mw'].indexOf(c)]);
 const rowsIn = {}, rowY = c => KY + 6 + (rowsIn[c] || 0) * 5.2;
@@ -1205,14 +1214,16 @@ const lineIcon = (c, kind, opts = {}) => (x, y) => {
   else { let d = ''; for (let i = 0; i < 3; i++) { const cx = x + 1.6 + i * 3.4, h = 0.38 * (kind === 'up' ? -1 : 1); d += `M${cx - 0.7} ${y - h}L${cx} ${y + h}L${cx + 0.7} ${y - h}`; } el('path', { d, stroke: c, 'stroke-width': 0.32, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, key); }
   void r; void runs;
 };
-// a point's line and chevrons in one: its line (dashed, if it's told apart so), then two chevrons rising
-const pointIcon = (c, high, rise, dash) => (x, y) => {
-  if (!rise) return lineIcon(c, 'line', { w: 0.4, dash })(x, y);
-  if (!high) return lineIcon(c, 'up')(x, y);
-  el('path', { d: `M${x} ${y}H${x + 4.2}`, stroke: c, 'stroke-width': TH.pixel ? Math.max(0.4, ROW * 0.52) : 0.4, 'stroke-dasharray': TH.pixel ? null : dash, fill: 'none', 'stroke-linecap': TH.pixel ? 'butt' : 'round' }, key);
+// a Milky Way point's lines in one, over its haze, at its weight: its highest line, then two chevrons rising (either
+// alone across the swatch, if the other's off)
+const pointIcon = (o, high, rise) => (x, y) => {
+  const c = o.color, cap = TH.pixel ? 'butt' : 'round', end = high && rise ? x + 4.6 : x + 10;
+  el('path', { d: `M${x} ${y}H${x + 10}`, stroke: c, 'stroke-opacity': f2(0.06 + 0.2 * o.haze), 'stroke-width': TH.pixel ? Math.max(0.4, ROW * 0.52) * 2 : f2(0.6 + 1.4 * o.haze), fill: 'none' }, key);
+  if (high || !rise) el('path', { d: `M${x} ${y}H${end}`, stroke: c, 'stroke-width': TH.pixel ? Math.max(0.4, ROW * 0.52) : o.lw, fill: 'none', 'stroke-linecap': cap }, key);
+  if (!rise) return;
   let d = '';
-  for (const cx of [x + 6.4, x + 9]) d += TH.pixel ? `M${f2(cx - PIX / 2)} ${f2(y - PIX / 2)}h${PIX}M${f2(cx - 1.5 * PIX)} ${f2(y + PIX / 2)}h${f2(3 * PIX)}` : `M${cx - 0.7} ${y + 0.38}L${cx} ${y - 0.38}L${cx + 0.7} ${y + 0.38}`;
-  el('path', { d, stroke: c, 'stroke-width': TH.pixel ? PIX : 0.32, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, key);
+  for (const cx of high ? [x + 6.6, x + 9] : [x + 1.6, x + 5, x + 8.4]) d += TH.pixel ? `M${f2(cx - PIX / 2)} ${f2(y - PIX / 2)}h${PIX}M${f2(cx - 1.5 * PIX)} ${f2(y + PIX / 2)}h${f2(3 * PIX)}` : `M${cx - 0.7} ${y + 0.38}L${cx} ${y - 0.38}L${cx + 0.7} ${y + 0.38}`;
+  el('path', { d, stroke: c, 'stroke-width': TH.pixel ? PIX : o.cw, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, key);
 };
 const onDark = draw => (x, y) => { el('rect', { x: x - 0.6, y: y - 2, width: 11.2, height: 4, rx: TH.pixel ? 0 : 0.6, fill: SKY[0], stroke: TH.paper === SKY[0] || TH.pixel ? TH.frame : null, 'stroke-width': 0.15 }, key); draw(x, y); };
 const KEYLINE = PLANETS.find(p => p.id === 'Jupiter').color;
@@ -1280,16 +1291,18 @@ if (MOONLIT) row('moon', 'Moonlight: brighter as the Moon is fuller and higher',
 }
 if (KEY_COLS.includes('mw')) {
 head('mw');
-// its centre on two rows, its line and its chevrons; with the anticentre or a pole there too, each on one, both in its icon
-const pointRow = (o, word, what) => row('mw', `${word}: ${what}`, onDark(pointIcon(o.color, shown(`${o.key}.high`), shown(`${o.key}.rise`), o.dash)));
-if (POINTS.length) { if (GC_ON) pointRow({ ...GC, key: 'mw-centre' }, W.gc, `its centre, Sagittarius A* (at most ${Math.round(GC.highest)}° up)`); }
-else {
-  if (shown('mw-centre.high')) row('mw', `${W.gc}: its centre, Sagittarius A* (at most ${Math.round(GC.highest)}° up)`, onDark(lineIcon(GC.color, 'line', { w: 0.4 })));
-  if (shown('mw-centre.rise')) row('mw', `${W.gc} ${TH.pixel ? 'arrows' : 'chevrons'}: the centre rises and sets`, onDark(lineIcon(GC.color, 'up')));
-}
-for (const o of POINTS) pointRow(o, o.word, `${o.what}${o.highest > 0 ? ` (at most ${Math.round(o.highest)}° up)` : ''}`);
+// its lines over a haze as thick as the Milky Way is there (and named apart from the planets); then each point on a
+// row, by its shade, its icon with what of its lines are on
+const upTo = o => (o.highest > 0 ? ` (at most ${Math.round(o.highest)}° up)` : '');
+const pointRow = (o, what) => {
+  const high = shown(`${o.key}.high`), rise = shown(`${o.key}.rise`), chev = TH.pixel ? 'Arrows' : 'Chevrons';
+  const who = o === GC ? 'the centre' : o.what.split(',')[0].replace(/^its /, 'the ');
+  row('mw', high ? `${o.word}: ${what}` : `${o.word} ${chev.toLowerCase()}: ${who} rises and sets`, onDark(pointIcon(o, high, rise))); // (its chevrons in the icon)
+};
+if (GC_ON || POINTS.length) row('mw', `Over a haze, thicker where the Milky Way is${LABELS ? `; ${GALAXY_STYLE === 'italic' ? 'italic' : 'upright'} names` : ''}`, onDark(pointIcon(GC, false, false)));
+if (GC_ON) pointRow(GC, `its centre, Sagittarius A*${upTo(GC)}`);
+for (const o of POINTS) pointRow(o, o.low ? `${o.what}, highest as the plane lies lowest` : `${o.what}${upTo(o)}`);
 if (UPRIGHT_ON) row('mw', `Soft band: upright, overhead${LABELS ? '; named by its horizon bearings' : ''}`, onDark((x, y) => { el('path', { d: `M${x} ${y}H${x + 10}`, stroke: `rgba(${TH.mw}, 0.3)`, 'stroke-width': 2.4 }, key); el('path', { d: `M${x} ${y}H${x + 10}`, stroke: `rgba(${TH.mw}, 0.9)`, 'stroke-width': 0.22 }, key); }));
-if (LOWEST_ON) row('mw', `Dotted: lowest, ringing the horizon (tilted ${Math.round(TILT_MIN)}°)`, onDark(lineIcon(`rgba(${TH.mw}, 0.95)`, 'line', { w: 0.6, dash: '0.01 1.4' })));
 if ((rowsIn.mw || 0) < 7) row('mw', 'Best seen on moonless nights in full darkness', () => {});
 }
 // the reading note and the credit

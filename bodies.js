@@ -355,35 +355,39 @@ function eventText(o) {
 // to the middle of the chart's rows. The plane of the Milky Way stands upright, through the point overhead, when that
 // pole is on the horizon, and lies lowest when the pole is highest; at any moment it's tilted to the horizon by the
 // pole's distance from the zenith.
-const GC_COLOR = '#f290d2', MW_RGB = [255, 196, 236];
+// All of the Milky Way is violet, its centre, anticentre, poles and plane, so it reads as one thing apart from the
+// planets, and its names are in italics. Each point's lines are over a haze as thick as the Milky Way is there (haze,
+// 0 to 1), with a weight to match: the centre's boldest and haziest, the dense bright heart of it and the one of them
+// you can see; the anticentre's fainter, out through the thin rim of the disc, in a paler violet; the poles' thin, with
+// hardly any haze (they look straight out of the disc), in a bluer violet.
+const GC_COLOR = '#b48aff', MW_RGB = [180, 138, 255], GAC_COLOR = '#d4c2ff', POLE_COLOR = '#9282ff';
 // a fixed point's card: when it's highest at midnight, and at noon
 function fixedInfo() {
   const o = this, at = h => { let best = 0, bd = 9; for (let k = 1; k <= N; k++) { const x = Math.abs(mod(o.transit[k] - h + 12, 24) - 12); if (x < bd) { bd = x; best = k; } } return bd < 0.5 ? dayLabel(best) : null; };
   const mid = at(24), noon = at(12), high = o.highest > 0 ? `${Math.round(o.highest)}° up at its highest here` : 'never up here';
   return { name: o.what, facts: o.facts(high), best: o.highest > 0 ? [mid && `highest at midnight ~${mid}`, noon && `at noon ~${noon}`].filter(Boolean).join(' · ') : '' };
 }
-const fixed = o => point({ motion: 'fixed', weight: 0.8, radec() { return [this.ra, this.dec]; }, info: fixedInfo, ...o });
-const GC = fixed({ id: 'Galactic centre', name: 'Its centre', whose: "the Milky Way centre's", color: GC_COLOR, light: 'faint', keys: bodyKeys('mw-centre'),
+const fixed = o => point({ motion: 'fixed', galaxy: true, radec() { return [this.ra, this.dec]; }, info: fixedInfo, ...o });
+const GC = fixed({ id: 'Galactic centre', name: 'Its centre', whose: "the Milky Way centre's", color: GC_COLOR, weight: 1, haze: 1, light: 'faint', keys: bodyKeys('mw-centre'),
   what: "Sagittarius A*, the Milky Way's centre", facts: high => `about 26,000 light-years away · ${high}` });
 // the galactic anticentre, straight opposite the centre (in Taurus, looking out through the rim of the disc): its
 // height is always the centre's turned upside down, so it's highest when the centre is lowest. A point of reference, as
 // the poles.
-const GAC_COLOR = '#45e67f'; // the centre's pink turned round the colour wheel, to green
-const GAC = fixed({ id: 'Galactic anticentre', short: 'Anticentre', name: 'Anticentre', whose: "the anticentre's", color: GAC_COLOR, light: null, keys: bodyKeys('mw-anticentre'),
+const GAC = fixed({ id: 'Galactic anticentre', short: 'Anticentre', name: 'Anticentre', whose: "the anticentre's", color: GAC_COLOR, weight: 0.75, haze: 0.45, light: null, keys: bodyKeys('mw-anticentre'),
   what: "opposite the Milky Way's centre", facts: high => `in Taurus, out through the rim of the disc · ${high}` });
 // the galactic poles, the axis of the Milky Way's disc: with one overhead the plane lies round the horizon, with one on
-// the horizon it stands upright. Points, not lights, so never "seen": no visibility, and they rise and set at 0°.
-const NGP_COLOR = '#3f7bff', SGP_COLOR = '#ff3b4a'; // north blue, south red
+// the horizon it stands upright. Points, not lights, so never "seen": no visibility, and they rise and set at 0°. The
+// pole on the place's side is highest when the plane lies lowest, round the horizon.
 const poleFacts = high => `${high} · overhead, the plane lies round the horizon; on it, the plane stands upright`;
-const NGP = fixed({ id: 'North galactic pole', short: 'N pole', name: 'North pole', whose: "the north pole's", color: NGP_COLOR, light: null, keys: bodyKeys('mw-npole'),
+const NGP = fixed({ id: 'North galactic pole', short: 'N pole', name: 'North pole', whose: "the north pole's", color: POLE_COLOR, weight: 0.6, haze: 0.12, light: null, keys: bodyKeys('mw-npole'),
   what: "the Milky Way's north pole, the axis of its disc", facts: poleFacts });
-const SGP = fixed({ id: 'South galactic pole', short: 'S pole', name: 'South pole', whose: "the south pole's", color: SGP_COLOR, light: null, keys: bodyKeys('mw-spole'),
+const SGP = fixed({ id: 'South galactic pole', short: 'S pole', name: 'South pole', whose: "the south pole's", color: POLE_COLOR, weight: 0.6, haze: 0.12, light: null, keys: bodyKeys('mw-spole'),
   what: "the Milky Way's south pole, the axis of its disc", facts: poleFacts });
 const GALAXY = [GC, GAC, NGP, SGP];
-// the plane: a great circle, known by its pole (the one on the place's side); drawn as its upright lines and its lowest,
-// each named as a line of its own (parts)
+// the plane: a great circle, known by its pole (the one on the place's side); drawn where it stands upright, each of
+// those lines named as a line of its own (parts). (Where it lies lowest is that pole's highest line.)
 let POLE = null;
-const MW_PLANE = { id: 'Milky Way plane', shape: 'plane', motion: 'derived', light: null, keys: ['mw-plane.upright', 'mw-plane.lowest'], parts: [] };
+const MW_PLANE = { id: 'Milky Way plane', shape: 'plane', motion: 'derived', light: null, keys: ['mw-plane.upright'], parts: [] };
 function fixedPoint(o, raH, decD) {
   const [ra, dec] = Planets.precess(raH, decD, (JD0 + N / 2 - 2451545) / 365.25);
   o.ra = ra; o.dec = dec; o.highest = 90 - Math.abs(LAT - dec);
@@ -402,8 +406,8 @@ function computeGalaxy() {
     o.set = horizonCrossings(o, -1);
     o.lines = Object.fromEntries(KINDS.map(k => [k, runsOf(o[k], drawnAt)]));
   }
-  POLE = LAT >= 0 ? NGP : SGP; // the pole on the place's side, for the plane's upright and lowest
-  const line = (id, times, upright) => ({ id, color: `rgb(${MW_RGB})`, deep: deepen(MW_RGB), upright, transit: times, lines: { transit: runsOf(times, drawnAt) }, kinds: ['transit'], tw: {} });
+  POLE = LAT >= 0 ? NGP : SGP; // the pole on the place's side, for where the plane stands upright
+  const line = (id, times) => ({ id, galaxy: true, color: `rgb(${MW_RGB})`, deep: deepen(MW_RGB), transit: times, lines: { transit: runsOf(times, drawnAt) }, kinds: ['transit'], tw: {} });
   const C8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], point = a => C8[Math.round(a / 45) % 8];
   const cosAz = Math.sin(POLE.dec * D2R) / cosLat; // where the pole crosses the horizon, if it does
   const MW = MW_PLANE.parts = [];
@@ -411,30 +415,22 @@ function computeGalaxy() {
     // the band meets the horizon a right angle either side of where the pole rises (in the east) or sets
     const az = dir > 0 ? Math.acos(cosAz) * R2D : 360 - Math.acos(cosAz) * R2D;
     const ends = [az + 90, az - 90].map(a => mod(a, 360)).sort((a, b) => a - b).map(a => `${point(a)} ${Math.round(a)}°`);
-    MW.push(line(`Milky Way upright ${ends.join('–')}`, crossings(POLE, 0, dir), true));
+    MW.push(line(`Milky Way upright ${ends.join('–')}`, crossings(POLE, 0, dir)));
   }
-  MW.push(line(`Milky Way lowest, tilted ${Math.round(90 - POLE.highest)}°`, POLE.transit, false));
 }
-// which of the plane's lines are on
-const planePartOn = o => SHOW[MW_PLANE.keys[o.upright ? 0 : 1]];
-// the Milky Way's plane, as chosen in its menu: upright as a soft band with a fine line down its middle, lowest as a
-// row of dots; fainter while a planet is picked
+// whether the plane's lines are on
+const planePartOn = () => SHOW['mw-plane.upright'];
+// the Milky Way's plane where it stands upright, as a soft band with a fine line down its middle; fainter while a
+// planet is picked
 function drawPlane(lw, day) {
   ctx.save();
   ctx.globalAlpha = sel ? 0.5 : 1;
   for (const o of MW_PLANE.parts) {
-    if (!planePartOn(o)) continue;
     const c = a => rgba(day ? o.deep : o.color, a);
     ctx.beginPath();
     for (const r of o.lines.transit) trace(r);
-    if (o.upright) {
-      ctx.strokeStyle = c(day ? 0.16 : 0.2); ctx.lineWidth = 9 * lw; ctx.stroke();
-      ctx.strokeStyle = c(0.85); ctx.lineWidth = 0.9 * lw; ctx.stroke();
-    } else {
-      ctx.setLineDash([0.01, 5 * lw]);
-      ctx.strokeStyle = c(0.9); ctx.lineWidth = 2.4 * lw; ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    ctx.strokeStyle = c(day ? 0.16 : 0.2); ctx.lineWidth = 9 * lw; ctx.stroke();
+    ctx.strokeStyle = c(0.85); ctx.lineWidth = 0.9 * lw; ctx.stroke();
   }
   ctx.restore();
 }
@@ -477,7 +473,7 @@ function domePlane({ g, f, P, R, disc, bodies }) {
   }
   for (const o of poles) { const [a, z] = altAzOf(f, o.v); bodies.push({ name: o.short, alt: a, az: z, color: o.color, r: 5, rank: sel === o ? 9 : 2, picked: sel === o, dist: Infinity, cross: true, rise: 0 }); }
   // the anticentre, on the plane straight across from the centre, while anything of its is on
-  if (bodyOn(GAC)) { const [a, z] = altAzOf(f, GAC.v); bodies.push({ name: GAC.short, alt: a, az: z, color: GAC_COLOR, r: 4, rank: sel === GAC ? 9 : 2, picked: sel === GAC, dist: Infinity, rise: 0 }); }
+  if (bodyOn(GAC)) { const [a, z] = altAzOf(f, GAC.v); bodies.push({ name: GAC.short, alt: a, az: z, color: GAC.color, r: 4, rank: sel === GAC ? 9 : 2, picked: sel === GAC, dist: Infinity, rise: 0 }); }
   const [ga, gz] = altAzOf(f, GC.v);
   bodies.push({ name: 'Sgr A*', alt: ga, az: gz, color: GC_COLOR, r: 4, rank: sel === GC ? 9 : 2, picked: sel === GC, dist: Infinity });
 }
@@ -560,11 +556,10 @@ const GROUPS = {
   },
   mw: {
     id: 'mw', name: 'Milky Way', depth: 1, labelRank: 3, members: GALAXY, planes: [MW_PLANE], everyone: 'the centre, the anticentre and both poles',
-    title: "The Milky Way: its centre's, anticentre's and poles' highest lines, rising and setting, height shading and contours and focus, and its plane upright or lowest",
+    title: "The Milky Way: its centre's, anticentre's and poles' highest lines, rising and setting, height shading and contours and focus, and its plane upright",
     options: [
       ['Its plane', [
-        ['mw-plane.upright', 'Upright', 'Standing through the point overhead: named with its bearings on the horizon'],
-        ['mw-plane.lowest', 'Lowest', 'Ringing the horizon: named with its tilt'],
+        ['mw-plane.upright', 'Upright', 'Standing through the point overhead: named with its bearings on the horizon. (It lies lowest when the pole on your side of the sky is highest)'],
       ]],
     ],
     compute: computeGalaxy,
@@ -572,7 +567,7 @@ const GROUPS = {
     under(lw, day) { if (MW_PLANE.keys.some(k => SHOW[k])) drawPlane(lw, day); },
     readout(d, t) { if (!groupOn(this)) return ''; const g = galaxyAt(d, t); return ` · Milky Way ${g.centre}, ${g.tilt}`; },
     cardRow(o, d, t) { if (o === GC || !groupOn(this)) return null; const g = galaxyAt(d, t); return ['Galaxy', `${g.centre}, ${g.tilt}`]; },
-    curve(o, d, draw) { if (o !== GC && groupOn(this)) draw(tt => altAt(GC, d, tt), 'rgba(242, 144, 210, 0.85)', 1.2); },
+    curve(o, d, draw) { if (o !== GC && groupOn(this)) draw(tt => altAt(GC, d, tt), `rgba(${MW_RGB}, 0.85)`, 1.2); },
     dial(g, at, o, jd) {
       if (!groupOn(this)) return;
       const gc = Math.asin(clamp(sinLat * Math.sin(GC.dec * D2R) + cosLat * Math.cos(GC.dec * D2R) * Math.cos((lstAt(jd) - GC.ra) * 15 * D2R), -1, 1)) * R2D;

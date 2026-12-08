@@ -34,11 +34,10 @@ const KEY = [
   ['class="phases"', 'The Moon\'s phases (Moon menu): a small Moon at the moment of each new Moon, first quarter, full Moon and last quarter, lit on the side it is from here. The pointer over one names it, with the time. Moonlight goes right round the day with the whole day in Hours', 'moon'],
   ['class="ml"', 'Silver line (Moon menu): when the Moon is highest in the sky. Its lines carry on faintly through the daylight', 'moon'],
   ['class="mup"', 'Silver chevrons: moonrise (pointing up) and moonset (pointing down). The Moon comes round about 50 minutes later each night, so its lines slant across the chart, a new set each month', 'moon'],
-  ['class="gc"', 'Pink line (Milky Way menu): when the centre of the Milky Way (Sagittarius A*) is highest in the sky; pink chevrons: when it rises and sets', 'mw'],
-  ['class="anti"', "Green (Milky Way menu): the anticentre, the point straight opposite the centre, in Taurus, with the same Height options. It's highest when the centre is lowest, and up while the centre is down", 'mw'],
-  ['class="mwup"', "Soft pink band: the plane of the Milky Way stands upright, through the point overhead. It's named with the compass bearings where the band meets the horizon", 'mw'],
-  ['class="mwlow"', 'Pink dots: the plane lies lowest, ringing the horizon, named with its tilt (the least it gets from here)', 'mw'],
-  ['class="poles"', 'Blue and red (Milky Way menu): its north and south poles, the axis of its disc, with the same Height options as the rest. With one overhead the plane lies round the horizon; with one on the horizon, the plane stands upright', 'mw'],
+  ['class="gc"', "Violet line (Milky Way menu): when the centre of the Milky Way (Sagittarius A*) is highest in the sky; violet chevrons: when it rises and sets. All the Milky Way is violet, named in italics, each line over a haze as thick as the Milky Way is there: the centre's boldest and haziest, the bright heart of it", 'mw'],
+  ['class="anti"', "Pale violet (Milky Way menu), fainter, over less haze, looking out through the thin rim of the disc: the anticentre, the point straight opposite the centre, in Taurus, with the same Height options. It's highest when the centre is lowest, and up while the centre is down", 'mw'],
+  ['class="poles"', "Blue-violet, thin, with hardly any haze (Milky Way menu), looking straight out of the disc: its north and south poles, the axis of its disc, with the same Height options as the rest. With one overhead the plane lies round the horizon; with one on the horizon, the plane stands upright. So the highest line of the pole on your side of the sky (the north pole's, north of the equator) is when the plane lies lowest", 'mw'],
+  ['class="mwup"', "Soft violet band: the plane of the Milky Way stands upright, through the point overhead. It's named with the compass bearings where the band meets the horizon", 'mw'],
   ['class="pick"', 'Cyan line (Chart menu): the picked night, tonight to begin with, named with its sunset, darkness and sunrise. Tap a date for another'],
   ['class="nowk"', "Now (Chart menu): pulsing on tonight's row at the current time. Through the day, when that's off the chart, it waits hollow at the start of tonight's row"],
   ['class="season"', 'Dashed line (Chart menu): the night of a solstice or an equinox, a diamond at its moment, named with its date and time'],
@@ -539,12 +538,12 @@ const LEGACY = {
   sunNoon: 'sun.high', sunRise: 'sun.rise', sunShade: 'sun.shade', sunContours: 'sun.contours',
   moonHighest: 'moon.high', moonRiseSet: 'moon.rise', moonShade: 'moon.shade', moonContours: 'moon.contours', moonPhases: 'moon.phases', moonLight: 'moon.light',
   mwCentre: 'mw-centre.high', mwCentreRiseSet: 'mw-centre.rise', mwShade: 'mw-centre.shade', mwContours: 'mw-centre.contours',
-  mwUpright: 'mw-plane.upright', mwLowest: 'mw-plane.lowest',
+  mwUpright: 'mw-plane.upright',
   ...Object.fromEntries([['gac', 'anticentre'], ['ngp', 'npole'], ['sgp', 'spole']].flatMap(([was, is]) => ['High', 'Rise', 'Shade', 'Contours'].map((k, i) => [was + k, bodyKeys(`mw-${is}`)[i]]))),
   ...Object.fromEntries(PLANETS.flatMap(o => ['high', 'rise', 'shade', 'contours'].map((k, i) => [k + o.id, o.keys[i]]))),
 };
 const OLDEST = ['names', 'moonFull']; // older still: where both are kept, the newer name wins
-const SHOW_GROUPS = { moon: ['moon.light', 'moon.phases', 'moon.high', 'moon.rise'], galaxy: ['mw-centre.high', 'mw-centre.rise', 'mw-plane.upright', 'mw-plane.lowest'],
+const SHOW_GROUPS = { moon: ['moon.light', 'moon.phases', 'moon.high', 'moon.rise'], galaxy: ['mw-centre.high', 'mw-centre.rise', 'mw-plane.upright'],
   riseset: PLANETS.map(o => o.keys[1]), contours: ['sun.contours'] };
 try {
   const s = JSON.parse(localStorage.getItem(`${STORE}-show`));
@@ -692,7 +691,7 @@ function lightShape(k, dA, dB) {
 }
 
 // ---------- drawing ----------
-const FONT = '500 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+const FONT = '500 11px "IBM Plex Mono", ui-monospace, Menlo, monospace', FONT_I = `italic ${FONT}`; // (the Milky Way's names in italics, as wide)
 const FONT_S = '400 10px "IBM Plex Mono", ui-monospace, Menlo, monospace';
 const GRID = 'rgba(127, 138, 154, 0.38)', GRID_FAINT = 'rgba(127, 138, 154, 0.16)';
 const ACCENT = '#5fd0dc', TEXT = '#e3e9f2', SOFT = '#93a0b5';
@@ -968,6 +967,7 @@ function draw() {
     ctx.translate(b.cx, b.cy);
     ctx.rotate(b.ang);
     ctx.lineWidth = 3;
+    ctx.font = b.o.galaxy ? FONT_I : FONT; // the Milky Way's in italics
     ctx.strokeStyle = day ? 'rgba(255, 255, 255, 0.8)' : 'rgba(7, 13, 26, 0.8)';
     ctx.strokeText(b.text, 0, 0.5);
     ctx.fillStyle = day || b.o.inner ? b.o.deep || b.o.color : b.o.color; // Mercury's and Venus's in their lines' deeper shade
@@ -1175,8 +1175,19 @@ function drawLine(o, lw, day = false, part = null) {
   }
   const isSel = o === sel, isHov = o === hov && !isSel;
   ctx.strokeStyle = ctx.fillStyle = day || o.inner ? o.deep : o.color; // Mercury and Venus always deeper: pale, they'd pass for the Sun's line
-  ctx.globalAlpha = isSel || isHov ? 1 : (sel ? 0.35 : 0.92) * (o.light === 'faint' ? 0.75 : 1);
+  ctx.globalAlpha = isSel || isHov ? 1 : (sel ? 0.35 : 0.92) * (o.light === 'faint' && !o.galaxy ? 0.75 : 1);
+  if (o.galaxy && day && !isSel) ctx.globalAlpha *= 0.55 + 0.45 * o.haze; // (in the daylight, where every line deepens, the Milky Way's fainter points fainter still)
   const kinds = kindsOf(o);
+  if (o.galaxy) {
+    // the Milky Way's: a haze under each of its lines, as under its plane's, as thick as the Milky Way is there
+    const a = ctx.globalAlpha;
+    ctx.globalAlpha = a * (0.06 + 0.18 * o.haze) * (day ? 0.7 : 1);
+    ctx.lineWidth = (3 + 4 * o.haze) * lw * (isSel ? 1.3 : 1);
+    ctx.beginPath();
+    for (const kind of kinds) for (const r of o.lines[kind]) trace(r);
+    ctx.stroke();
+    ctx.globalAlpha = a;
+  }
   for (const kind of kinds) {
     if (o.light === 'day' && kind === 'transit') continue; // the Sun's highest is its glowing line
     ctx.lineWidth = (kind === 'transit' ? 1.9 : 1.2) * lw * (o.weight || 1) * (isSel ? 1.5 : 1) + (isHov && kind === hovKind ? 1 : 0);
@@ -2533,4 +2544,4 @@ window.addEventListener('resize', resize);
 resize();
 if (domeOn) showDome(true);
 // the names' widths again, once the fonts are in
-document.fonts?.ready.then(() => { for (const o of [...BODIES, ...ACTIVE.flatMap(g => (g.planes || []).flatMap(p => p.parts))]) o.tw = {}; domeSig = ''; redraw(); });
+document.fonts && Promise.all([document.fonts.ready, document.fonts.load(FONT_I).catch(() => {})]).then(() => { for (const o of [...BODIES, ...ACTIVE.flatMap(g => (g.planes || []).flatMap(p => p.parts))]) o.tw = {}; domeSig = ''; redraw(); });
