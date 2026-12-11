@@ -126,5 +126,60 @@ const rgbOf = css => css.match(/\d+/g).slice(0, 3).map(Number);
 const HORIZON = -0.5667, VIS_ALT = 10, KINDS = ['transit', 'rise', 'set'];
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const radecVec = (raH, decD) => { const r = raH * 15 * D2R, d = decD * D2R; return [Math.cos(d) * Math.cos(r), Math.cos(d) * Math.sin(r), Math.sin(d)]; };
+
+// ---------- the Milky Way in a disc: how it lies across the sky at one moment ----------
+// The whole sky as on a map, as the calendar's dome and dials draw it: the point overhead in the middle, the horizon at
+// the rim, north at the top and east on the right, the height falling off evenly to the rim. Each of the charts' Milky
+// Way lines is one sidereal time (its centre highest, rising or setting, a pole highest, the plane upright), so all
+// along a line, on any night, the Milky Way lies the same way: one disc tells a line's whole story.
+// skyFrame: the sky's directions at a sidereal time (hours) and latitude, as unit vectors in the equatorial frame of
+// date: overhead, north and east.
+const skyFrame = (lstH, sinLat, cosLat) => {
+  const th = lstH * 15 * D2R, c = Math.cos(th), s = Math.sin(th);
+  return { up: [cosLat * c, cosLat * s, sinLat], north: [-sinLat * c, -sinLat * s, cosLat], east: [-s, c, 0] };
+};
+// galaxyDisc: the Milky Way in that sky, from its centre's direction and either of its poles': its plane as a band
+// about as wide as the bright Milky Way, broadest towards the centre (band, and its brighter core: polygons, to fill
+// even-odd, as a ring when the plane lies round the horizon), the line down its middle (runs), and its centre, the
+// anticentre and the pole that's up ([x, y, height in degrees]); tilt, the plane's angle to the horizon. In the disc's
+// units, radius 1 and y down: what's under the horizon falls outside the rim, to be clipped. cell(x, y, px) says what's
+// at a point, for drawing in pixels (px, a pixel's size in those units): 'line', 'core', 'band' or null.
+function galaxyDisc(f, gc, pole) {
+  const xy = v => {
+    const alt = Math.asin(clamp(dot3(f.up, v), -1, 1)) * R2D, az = Math.atan2(dot3(f.east, v), dot3(f.north, v)), r = (90 - alt) / 90;
+    return [r * Math.sin(az), -r * Math.cos(az), alt];
+  };
+  // the galaxy's own directions: towards its centre (longitude 0), a right angle on round the plane, and the pole
+  const k = dot3(gc, pole), u = gc.map((x, i) => x - k * pole[i]), n = Math.hypot(...u), e1 = u.map(x => x / n);
+  const e2 = [pole[1] * e1[2] - pole[2] * e1[1], pole[2] * e1[0] - pole[0] * e1[2], pole[0] * e1[1] - pole[1] * e1[0]];
+  const dir = (l, b) => { const cl = Math.cos(l * D2R), sl = Math.sin(l * D2R), cb = Math.cos(b * D2R), sb = Math.sin(b * D2R); return [0, 1, 2].map(j => cb * (cl * e1[j] + sl * e2[j]) + sb * pole[j]); };
+  // the band's half-width: 13° towards the centre, where the Milky Way is broad and bright, down to 4.5° away from it
+  const half = l => { const c = (1 + Math.cos(l * D2R)) / 2; return 4.5 + 8.5 * c * c; };
+  // the plane every 2°, kept where its band could reach above the horizon: a stretch of it, or (lying round the
+  // horizon) all the way round
+  const L = Array.from({ length: 180 }, (_, i) => 2 * i), keep = L.map(l => dot3(f.up, dir(l, 0)) > Math.sin(-(half(l) + 3) * D2R));
+  const full = keep.every(Boolean), runs = [];
+  if (full) runs.push([...L, 360]);
+  else for (let i = 1, s0 = keep.indexOf(false), cur = null; i <= L.length; i++) {
+    const j = (s0 + i) % L.length;
+    if (!keep[j]) cur = null; else { if (!cur) runs.push(cur = []); cur.push(L[j]); }
+  }
+  const edge = (run, w) => run.map(l => xy(dir(l, w * half(l))).slice(0, 2));
+  const polys = w => runs.flatMap(run => (full ? [edge(run, w), edge(run, -w)] : [[...edge(run, w), ...edge(run, -w).reverse()]]));
+  const poleUp = dot3(f.up, pole) >= 0 ? pole : pole.map(x => -x);
+  return {
+    band: polys(1), core: polys(0.45), line: runs.map(run => edge(run, 0)),
+    centre: xy(gc), anti: xy(gc.map(x => -x)), pole: xy(poleUp),
+    tilt: 90 - Math.abs(Math.asin(clamp(dot3(f.up, pole), -1, 1)) * R2D),
+    cell(x, y, px) {
+      const r = Math.hypot(x, y);
+      if (r > 1) return null;
+      const alt = (1 - r) * 90 * D2R, az = Math.atan2(x, -y), ca = Math.cos(alt), sa = Math.sin(alt);
+      const v = [0, 1, 2].map(j => ca * (Math.sin(az) * f.east[j] + Math.cos(az) * f.north[j]) + sa * f.up[j]);
+      const b = Math.abs(Math.asin(clamp(dot3(v, pole), -1, 1)) * R2D), w = half(Math.atan2(dot3(v, e2), dot3(v, e1)) * R2D);
+      return b < px * 45 ? 'line' : b < 0.45 * w ? 'core' : b < w ? 'band' : null;
+    },
+  };
+}
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const fmtMag = m => `${m < 0 ? '−' : ''}${Math.abs(m).toFixed(1)}`;

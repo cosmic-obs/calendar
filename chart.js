@@ -34,7 +34,7 @@ const KEY = [
   ['class="phases"', 'The Moon\'s phases (Moon menu): a small Moon at the moment of each new Moon, first quarter, full Moon and last quarter, lit on the side it is from here. The pointer over one names it, with the time. Moonlight goes right round the day with the whole day in Hours', 'moon'],
   ['class="ml"', 'Silver line (Moon menu): when the Moon is highest in the sky. Its lines carry on faintly through the daylight', 'moon'],
   ['class="mup"', 'Silver chevrons: moonrise (pointing up) and moonset (pointing down). The Moon comes round about 50 minutes later each night, so its lines slant across the chart, a new set each month', 'moon'],
-  ['class="gc"', "Violet line (Milky Way menu): when the centre of the Milky Way (Sagittarius A*) is highest in the sky; violet chevrons: when it rises and sets. All the Milky Way is violet, named in italics, each line over a haze as thick as the Milky Way is there: the centre's boldest and haziest, the bright heart of it", 'mw'],
+  ['class="gc"', "Violet line (Milky Way menu): when the centre of the Milky Way (Sagittarius A*) is highest in the sky; violet chevrons: when it rises and sets. All the Milky Way is violet, named in italics, each line over a haze as thick as the Milky Way is there: the centre's boldest and haziest, the bright heart of it. With Sky discs on (Milky Way menu), the pointer over any of its lines, or a tap on one, shows beside it a small disc of the whole sky as the dome draws it, with the Milky Way alone: it lies the same way all along a line, on any night", 'mw'],
   ['class="anti"', "Pale violet (Milky Way menu), fainter, over less haze, looking out through the thin rim of the disc: the anticentre, the point straight opposite the centre, in Taurus, with the same Height options. It's highest when the centre is lowest, and up while the centre is down", 'mw'],
   ['class="poles"', "Blue-violet, thin, with hardly any haze (Milky Way menu), looking straight out of the disc: its north and south poles, the axis of its disc, with the same Height options as the rest. With one overhead the plane lies round the horizon; with one on the horizon, the plane stands upright. So the highest line of the pole on your side of the sky (the north pole's, north of the equator) is when the plane lies lowest", 'mw'],
   ['class="mwup"', "Soft violet band: the plane of the Milky Way stands upright, through the point overhead. It's named with the compass bearings where the band meets the horizon", 'mw'],
@@ -67,6 +67,7 @@ document.body.insertAdjacentHTML('afterbegin', `<canvas id="chart" aria-label="$
   <button type="button" class="zbtn" id="zfit" aria-label="Show the whole year">⤢</button>
 </div>
 <p class="hover" id="hover" hidden></p>
+<div class="skytip" id="skytip" hidden aria-hidden="true"><canvas id="skytip-sky"></canvas><p class="name" id="skytip-name"></p><p id="skytip-words"></p></div>
 <section class="panel dialog key" id="key" hidden>
   <div class="panel-top"><h2>${EDITION.title} · <span id="place-name">Dublin</span></h2><span></span><button type="button" class="x" id="key-close" aria-label="Close">×</button></div>
   <p>Each night is one row, earliest at the top: a calendar year (the arrows beside it pick which, 1900 to 2050), or the six months either side of tonight. ${EDITION.blurb}</p>
@@ -516,7 +517,7 @@ const bodyOn = o => o.keys.some(k => SHOW[k]);
 // anything of a group's drawn, which lights its button and puts it in the readouts: its bodies' lines, shading or
 // contours (the Sun's highest line and contours only right round the day), or any other of its options
 const memberDrawn = o => o.keys.some((k, i) => SHOW[k] && (o.light !== 'day' || ALLDAY || i === 1 || i === 2));
-const groupOn = g => g.members.some(memberDrawn) || (g.options || []).some(([, list]) => list.some(([k]) => SHOW[k]));
+const groupOn = g => g.members.some(memberDrawn) || (g.options || []).some(([, list]) => list.some(([k]) => SHOW[k] && !g.aids?.includes(k)));
 // ---------- display options, set in the bar's menus ----------
 // One record of them, remembered for the edition: the chart's own (the Chart menu, and Labels), then each of the
 // edition's groups' (its bodies' as they're on to begin with, then its other options, off), then the edition's own
@@ -528,7 +529,7 @@ const SHOW = {
   labels: true, // every line named on the chart (the one under the mouse always is)
   ...Object.fromEntries(ACTIVE.flatMap(g => [
     ...g.members.flatMap(o => o.keys.map((k, i) => [k, !!o.on[i]])),
-    ...(g.options || []).flatMap(([, list]) => list.map(([k]) => [k, false])),
+    ...(g.options || []).flatMap(([, list]) => list.map(([k]) => [k, !!g.aids?.includes(k)])), // (its aids on, the rest off)
   ])),
 };
 for (const k in EDITION.show) if (k in SHOW) SHOW[k] = EDITION.show[k];
@@ -1173,7 +1174,7 @@ function drawLine(o, lw, day = false, part = null) {
     ctx.restore();
     return;
   }
-  const isSel = o === sel, isHov = o === hov && !isSel;
+  const isSel = o === sel, isHov = (o === hov || o === hovG?.o) && !isSel, hk = o === hov ? hovKind : hovG?.kind; // (a Milky Way line under the pointer too)
   ctx.strokeStyle = ctx.fillStyle = day || o.inner ? o.deep : o.color; // Mercury and Venus always deeper: pale, they'd pass for the Sun's line
   ctx.globalAlpha = isSel || isHov ? 1 : (sel ? 0.35 : 0.92) * (o.light === 'faint' && !o.galaxy ? 0.75 : 1);
   if (o.galaxy && day && !isSel) ctx.globalAlpha *= 0.55 + 0.45 * o.haze; // (in the daylight, where every line deepens, the Milky Way's fainter points fainter still)
@@ -1190,7 +1191,7 @@ function drawLine(o, lw, day = false, part = null) {
   }
   for (const kind of kinds) {
     if (o.light === 'day' && kind === 'transit') continue; // the Sun's highest is its glowing line
-    ctx.lineWidth = (kind === 'transit' ? 1.9 : 1.2) * lw * (o.weight || 1) * (isSel ? 1.5 : 1) + (isHov && kind === hovKind ? 1 : 0);
+    ctx.lineWidth = (kind === 'transit' ? 1.9 : 1.2) * lw * (o.weight || 1) * (isSel ? 1.5 : 1) + (isHov && kind === hk ? 1 : 0);
     ctx.beginPath();
     if (kind === 'transit') for (const r of o.lines[kind]) trace(r);
     else chevrons(o.lines[kind], kind === 'rise' ? -1 : 1, isSel ? 1.12 : 0.8);
@@ -1369,7 +1370,7 @@ function drawRulers() {
 function pick(px, py, radius) {
   for (let i = placed.length - 1; i >= 0; i--) {
     const b = placed[i];
-    if (b.o?.pickable && px >= b.x - 2 && px <= b.x + b.w + 2 && py >= b.y - 2 && py <= b.y + b.h + 2) return { o: b.o, kind: b.kind, d: b.d, t: lineAt(b.o, b.kind, b.d) ?? 24 };
+    if (b.o?.pickable && px >= b.x - 2 && px <= b.x + b.w + 2 && py >= b.y - 2 && py <= b.y + b.h + 2) return { o: b.o, kind: b.kind, d: b.d, t: lineAt(b.o, b.kind, b.d) ?? 24, dist: 0 };
   }
   let best = null, bd = radius;
   for (const o of PICKABLE) {
@@ -1382,9 +1383,34 @@ function pick(px, py, radius) {
       const dd = Math.hypot(ax + u * vx - px, ay + u * vy - py);
       if (dd >= bd) continue;
       bd = dd;
-      best = { o, kind, d: clamp(Math.round(r[i - 1][0] + u), 1, N), t: r[i - 1][1] + u * (r[i][1] - r[i - 1][1]) };
+      best = { o, kind, d: clamp(Math.round(r[i - 1][0] + u), 1, N), t: r[i - 1][1] + u * (r[i][1] - r[i - 1][1]), dist: dd };
     }
   }
+  return best;
+}
+// the Milky Way's line under the pointer, as pick() finds a planet's: one of its points' lines (or their names), or
+// else where its plane stands upright, anywhere across the band; { o, kind, d, t: the moment on it, dist }
+function galaxyHit(px, py, radius) {
+  if (!has('mw') || !SHOW['mw-plane.discs'] || !(px > plot.x && py > plot.y && py < plot.y + plot.h)) return null; // (with Sky discs off, as before them: not lit, and a tap's for the planets)
+  for (let i = placed.length - 1; i >= 0; i--) {
+    const b = placed[i];
+    if (b.o?.galaxy && b.t != null && px >= b.x - 2 && px <= b.x + b.w + 2 && py >= b.y - 2 && py <= b.y + b.h + 2) return { o: b.o, kind: b.kind, d: b.d, t: b.t, dist: 0 };
+  }
+  let best = null, bd = radius;
+  const near = (o, kind, pad) => {
+    for (const r of o.lines[kind]) for (let i = 1; i < r.length; i++) {
+      const ax = X(r[i - 1][1]), ay = Y(r[i - 1][0] + 0.5), bx = X(r[i][1]), by = Y(r[i][0] + 0.5);
+      if (ay > py + bd + pad || by < py - bd - pad) continue;
+      const vx = bx - ax, vy = by - ay, len2 = vx * vx + vy * vy || 1;
+      const u = clamp(((px - ax) * vx + (py - ay) * vy) / len2, 0, 1);
+      const dd = Math.max(0, Math.hypot(ax + u * vx - px, ay + u * vy - py) - pad);
+      if (dd >= bd) continue;
+      bd = dd;
+      best = { o, kind, d: clamp(Math.round(r[i - 1][0] + u), 1, N), t: r[i - 1][1] + u * (r[i][1] - r[i - 1][1]), dist: dd };
+    }
+  };
+  for (const o of GALAXY) if (isShown(o)) for (const kind of kindsOf(o)) near(o, kind, 0);
+  if (!best && planePartOn()) for (const o of MW_PLANE.parts) near(o, 'transit', 4.5 * clamp(Math.sqrt(view.s), 1, 2.4)); // (half the band, as drawPlane draws it)
   return best;
 }
 const $ = id => document.getElementById(id);
@@ -1517,7 +1543,10 @@ function endPointer(e) {
           // with an object picked, a touch tap always moves its moment: the lines are too close to aim between, so
           // switching means closing it first. A mouse sees the line it's on lit and labelled, so its click can switch.
           if (tagBox && x >= tagBox.x && x <= tagBox.x + tagBox.w && y >= tagBox.y - 3 && y <= tagBox.y + tagBox.h + 3) { gesture = null; openSkyAt(selDay); return; }
-          const hit = sel && e.pointerType !== 'mouse' ? null : pick(x, y, coarse ? 16 : 8), d = Math.floor(dOfY(y)), t = tOfX(x);
+          // (a Milky Way line nearer than any planet's isn't picked: its sky shows beside the tap, until the next)
+          const near = sel && e.pointerType !== 'mouse' ? null : pick(x, y, coarse ? 16 : 8), mw = galaxyHit(x, y, coarse ? 16 : 8), d = Math.floor(dOfY(y)), t = tOfX(x);
+          const onMw = mw && (!near || mw.dist < near.dist), hit = onMw ? null : near;
+          skyTip(onMw ? mw : null, x, y);
           if (hit && hit.o !== sel) select({ o: hit.o, d, t });
           else if (sel) { setMoment(d, t); redraw(); }
           else { domeAt(d, t); redraw(); } // on a touch screen, the tap is the pointer the dome follows
@@ -1534,17 +1563,49 @@ function endPointer(e) {
 }
 cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
-cv.addEventListener('pointerleave', () => { hoverPt = null; $('hover').hidden = true; hoverLine(-1, -1); if (sel || domeOn) redraw(); });
-// which line the mouse is on: it is thickened, and named by the pointer
-let hovKind = 'transit';
+// (a touch leaves as it lifts: the Milky Way's sky it showed stays, till the next press)
+cv.addEventListener('pointerleave', e => { hoverPt = null; $('hover').hidden = true; if (e.pointerType === 'mouse') hoverLine(-1, -1); if (sel || domeOn) redraw(); });
+// which line the mouse is on, of the planets' and the Milky Way's, whichever is nearer: it is thickened, and a planet's
+// named by the pointer, a Milky Way line's shown in the sky beside it
+let hovKind = 'transit', hovG = null;
 function hoverLine(x, y) {
-  const hit = x > plot.x && y > plot.y && y < plot.y + plot.h ? pick(x, y, 8) : null, o = hit ? hit.o : null;
+  let hit = x > plot.x && y > plot.y && y < plot.y + plot.h ? pick(x, y, 8) : null, mw = galaxyHit(x, y, 8);
+  if (mw && hit && hit.dist <= mw.dist) mw = null; else if (mw) hit = null;
+  const o = hit ? hit.o : null;
   cv.classList.toggle('on-line', !!o);
-  if (o === hov && (!o || (hit.kind === hovKind && Math.abs(hit.d - hovDay) < 3))) return;
+  skyTip(mw, x, y);
+  const same = mw ? !!hovG && hovG.o === mw.o && hovG.kind === mw.kind : !hovG;
+  hovG = mw;
+  if (same && o === hov && (!o || (hit.kind === hovKind && Math.abs(hit.d - hovDay) < 3))) return;
   hov = o;
   hovDay = hit ? hit.d : 0;
   if (hit) hovKind = hit.kind;
   redraw();
+}
+// the Milky Way's sky beside the pointer (h, its line under it, from galaxyHit; null hides it): each of its lines is
+// one moment of the turning sky, so wherever the pointer is along one, on any night, the Milky Way lies the same way.
+// A small disc of the whole sky, as the dome draws it, with the Milky Way alone; named as the line is, and in words.
+// Not while the dome is open, which shows it larger.
+let tipKey = '';
+document.addEventListener('pointerdown', () => skyTip(null), true); // (any press: a drag or a pinch moves the line from under it; a tap on one shows it again)
+function skyTip(h, x, y) {
+  const tip = $('skytip');
+  if (!h || h.t == null || domeOn) { tip.hidden = true; return; }
+  const key = [h.o.id, h.kind, LAT, LON, bodyOn(GAC)].join('|'), was = tip.hidden;
+  tip.hidden = false;
+  if (was || key !== tipKey) {
+    tipKey = key;
+    const [g, w, ht] = fitCanvas($('skytip-sky'));
+    const s = drawGalaxyDisc(g, w / 2, ht / 2, Math.min(w, ht) / 2 - 14, horizonFrame(jdAt(h.d, h.t)));
+    const name = $('skytip-name');
+    name.textContent = h.o.keys ? lineName(h.o, h.kind) : h.o.id.replace('upright ', 'upright\n'); // (the plane's: with its bearings below)
+    name.style.color = h.o.color;
+    $('skytip-words').textContent = galaxyWords(s).join('\n');
+  }
+  // below and to the right of the pointer, or where there's room: above it, or to its left; clear of the bar
+  const tw = tip.offsetWidth, th = tip.offsetHeight, gap = 16, floor = $('toolbar').getBoundingClientRect().top - 6;
+  const left = x + gap + tw <= innerWidth - 6 ? x + gap : x - gap - tw, top = y + gap + th <= floor ? y + gap : y - gap - th;
+  tip.style.left = `${Math.max(6, left)}px`; tip.style.top = `${Math.max(6, top)}px`;
 }
 function pickNight(d) {
   selDay = clamp(d, 1, N);
@@ -2324,7 +2385,7 @@ function openSkyAt(d) {
   morph = { d, t, o, v, p: 0, raf: 0, frame: f, ready: false, arrived: false };
   morphDots(morph);
   showPanel(null);
-  hoverPt = null; hov = null; $('hover').hidden = true;
+  hoverPt = null; hov = null; hovG = null; $('hover').hidden = true; skyTip(null);
   document.body.classList.add('morphing');
   try { history.pushState({ sky: true }, ''); } catch {}
   const reveal = () => { if (morph && morph.arrived && morph.ready) f.classList.add('on'); };
@@ -2527,7 +2588,7 @@ function showDome(on) {
   $('dome').hidden = !on;
   $('domebtn').setAttribute('aria-pressed', String(on));
   domeSig = '';
-  if (on) { DIALOGS.dome.open(); drawDome(); }
+  if (on) { skyTip(null); DIALOGS.dome.open(); drawDome(); } // (the dome shows what the sky by the pointer would, larger)
   redraw(); // the marker for its moment
 }
 $('domebtn').addEventListener('click', () => showDome(!domeOn));

@@ -421,7 +421,7 @@ function computeGalaxy() {
 // whether the plane's lines are on
 const planePartOn = () => SHOW['mw-plane.upright'];
 // the Milky Way's plane where it stands upright, as a soft band with a fine line down its middle; fainter while a
-// planet is picked
+// planet is picked; under the pointer, its line thicker
 function drawPlane(lw, day) {
   ctx.save();
   ctx.globalAlpha = sel ? 0.5 : 1;
@@ -430,7 +430,7 @@ function drawPlane(lw, day) {
     ctx.beginPath();
     for (const r of o.lines.transit) trace(r);
     ctx.strokeStyle = c(day ? 0.16 : 0.2); ctx.lineWidth = 9 * lw; ctx.stroke();
-    ctx.strokeStyle = c(0.85); ctx.lineWidth = 0.9 * lw; ctx.stroke();
+    ctx.strokeStyle = c(0.85); ctx.lineWidth = 0.9 * lw + (hovG?.o === o ? 1 : 0); ctx.stroke();
   }
   ctx.restore();
 }
@@ -476,6 +476,45 @@ function domePlane({ g, f, P, R, disc, bodies }) {
   if (bodyOn(GAC)) { const [a, z] = altAzOf(f, GAC.v); bodies.push({ name: GAC.short, alt: a, az: z, color: GAC.color, r: 4, rank: sel === GAC ? 9 : 2, picked: sel === GAC, dist: Infinity, rise: 0 }); }
   const [ga, gz] = altAzOf(f, GC.v);
   bodies.push({ name: 'Sgr A*', alt: ga, az: gz, color: GC_COLOR, r: 4, rank: sel === GC ? 9 : 2, picked: sel === GC, dist: Infinity });
+}
+// the Milky Way alone in a small disc of radius R at (cx, cy), as it lies at a moment (f, its horizonFrame), for the
+// sky by the pointer over one of its lines: the night sky as on a map (galaxyDisc, astro.js), its band broadest
+// towards the centre with its line down the middle, then over the horizon's rim the pole that's up as a small cross,
+// the anticentre (while anything of its is on) and the centre as dots, each on the rim while it's on the horizon and
+// left out while it's under it, and the compass points round the rim
+function drawGalaxyDisc(g, cx, cy, R, f) {
+  const s = galaxyDisc(f, GC.v, POLE.v), P = ([x, y]) => [cx + R * x, cy + R * y];
+  const disc = () => { g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); };
+  const path = (list, close) => { g.beginPath(); for (const pts of list) { pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(p))); if (close) g.closePath(); } };
+  g.save();
+  disc(); g.fillStyle = '#0b1426'; g.fill(); g.clip();
+  g.strokeStyle = 'rgba(147, 160, 181, 0.2)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+  path(s.band, true); g.fillStyle = `rgba(${MW_RGB}, 0.22)`; g.fill('evenodd');
+  path(s.core, true); g.fillStyle = `rgba(${MW_RGB}, 0.28)`; g.fill('evenodd');
+  path(s.line, false); g.strokeStyle = GC_COLOR; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke();
+  g.restore();
+  disc(); g.strokeStyle = 'rgba(147, 160, 181, 0.6)'; g.lineWidth = 1.2; g.stroke(); // the horizon
+  const spot = ([x, y, alt]) => (alt < -1.5 ? null : alt < 0 ? P([x / Math.hypot(x, y), y / Math.hypot(x, y)]) : P([x, y]));
+  const edge = 'rgba(7, 13, 26, 0.85)', pole = spot(s.pole);
+  if (pole) {
+    const [x, y] = pole, cr = (w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y - 4); g.lineTo(x, y + 4); g.stroke(); };
+    g.lineCap = 'round'; cr(4, edge); cr(1.8, POLE_COLOR); g.lineCap = 'butt';
+  }
+  for (const [p, r, c] of [[bodyOn(GAC) && spot(s.anti), 3, GAC_COLOR], [spot(s.centre), 3.8, GC_COLOR]]) {
+    if (!p) continue;
+    g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.strokeStyle = edge; g.lineWidth = 1.2; g.stroke();
+  }
+  g.font = '600 9.5px "IBM Plex Mono", ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#93a0b5';
+  for (const [t, x, y] of [['N', cx, cy - R - 7], ['S', cx, cy + R + 7.5], ['E', cx + R + 7, cy], ['W', cx - R - 7, cy]]) g.fillText(t, x, y + 0.5);
+  return s;
+}
+// in words: the plane's tilt (lowest, where the pole on the place's side is highest) and where the centre is (on the
+// horizon, rising in the east or setting in the west)
+function galaxyWords(s) {
+  const tilt = Math.round(s.tilt), [x, y, alt] = s.centre, z = mod(Math.atan2(x, -y) * R2D, 360), dir = COMPASS[Math.round(z / 22.5) % 16];
+  return [tilt < 3 ? 'flat on the horizon' : tilt > 87 ? 'upright, overhead' : `${Math.abs(s.tilt - (90 - POLE.highest)) < 0.5 ? 'lowest: ' : ''}tilted ${tilt}°`,
+    Math.abs(alt - HORIZON) < 0.6 ? `centre ${z < 180 ? 'rising' : 'setting'} ${dir}` : alt > HORIZON ? `centre ${Math.round(alt)}° up ${dir}` : 'centre down'];
 }
 
 // ---------- the groups: the bar's menus, each a group of bodies ----------
@@ -560,8 +599,10 @@ const GROUPS = {
     options: [
       ['Its plane', [
         ['mw-plane.upright', 'Upright', 'Standing through the point overhead: named with its bearings on the horizon. (It lies lowest when the pole on your side of the sky is highest)'],
+        ['mw-plane.discs', 'Sky discs', "The whole sky in a small disc, overhead in the middle and the horizon round it, with the Milky Way alone: beside the pointer over any of its lines (or a tap on one), and on the poster at the lines' ends. It lies the same way all along a line"],
       ]],
     ],
+    aids: ['mw-plane.discs'], // (on to begin with: a way its lines show, not a thing drawn, so alone it doesn't light the menu)
     compute: computeGalaxy,
     labelled: () => [...GALAXY, ...MW_PLANE.parts.filter(planePartOn)],
     under(lw, day) { if (MW_PLANE.keys.some(k => SHOW[k])) drawPlane(lw, day); },

@@ -205,10 +205,10 @@ const GALAXY_STYLE = TH.roles.name.style === 'italic' ? 'normal' : 'italic';
 // what's drawn: as the calendar had it when its Poster button opened this (&show=, the options that were on, by the
 // chart's names: atmosphere, gridHours, gridDates, seasons, summerTime, labels, sun.shade, sun.contours, moon.high,
 // moon.rise, moon.phases, moon.light, mars.high, mars.rise …, mw-centre.high, mw-centre.rise, mw-anticentre.high …,
-// mw-npole.high …, mw-spole.high …, mw-plane.upright, sun.high and sun.rise), or without it the whole design (all of
-// them but the anticentre, the poles and the Sun's rising and setting, except the highest line of the pole on the
-// place's side, where the Milky Way lies lowest). The chart's other options (the
-// bodies' shading and contours, the picked night and now) have nothing here to draw.
+// mw-npole.high …, mw-spole.high …, mw-plane.upright, mw-plane.discs, sun.high and sun.rise), or without it the whole
+// design (all of them but the anticentre, the poles and the Sun's rising and setting, except the highest line of the
+// pole on the place's side, where the Milky Way lies lowest). The chart's other options (the bodies' shading and
+// contours, the picked night and now) have nothing here to draw.
 const SHOWN = Q.has('show') ? new Set(Q.get('show').split(',')) : null;
 const shown = k => (SHOWN ? SHOWN.has(k) : k === (PLACE.lat >= 0 ? 'mw-npole.high' : 'mw-spole.high') || !/^mw-(anticentre|npole|spole)\.|^sun\.rise$/.test(k));
 const ATMOS = shown('atmosphere'), LABELS = shown('labels'), SUMMER_ON = shown('summerTime'), PHASES = shown('moon.phases'), MOONLIGHT = shown('moon.light');
@@ -931,6 +931,83 @@ for (const { d, name, at } of shown('seasons') && LABELS ? SEASONS : []) {
   edgeNote(x, low ? y - 3.4 : y, name, SOFT, 'end');
   edgeNote(x, low ? y : y + 3.4, at, SOFT, 'end');
 }
+// the Milky Way's sky at the end of each of its lines. A line is one moment of the turning sky, so all along it, on any
+// night, the Milky Way lies the same way: a disc at one end shows how, the whole sky as on a map, as the calendar's dome
+// draws it (galaxyDisc, astro.js), in a ring with the compass points. It sits just past the end, out in the daylight
+// (the evening's end first), clear of the notes, the phases and the other discs; where a line runs out through the
+// chart's edge (right round the day, every one), on the line, in from the edge as far as it takes to fit. Lines with
+// the same sky (a pole rising, as the plane stands upright) share one; their places go in first, so the names and the
+// hours keep clear of them. With Sky discs on in the calendar's Milky Way menu (mw-plane.discs).
+const GC_V = radecVec(GC.ra, GC.dec), POLE_V = radecVec(POLE.ra, POLE.dec), ANTI_ON = POINTS.some(o => o.look === 'anti');
+const DISC_R = 4.4, RING = 2.1, BADGE = DISC_R + RING;
+const SKY_DISCS = [];
+if (shown('mw-plane.discs')) {
+  const box = (x, y) => ({ x: x - BADGE - 0.2, y: y - BADGE - 0.2, w: 2 * BADGE + 0.4, h: 2 * BADGE + 0.4 }), lsts = [];
+  const spot = runs => {
+    const beyond = [], on = [];
+    for (const r of [...runs].sort((a, b) => b.length - a.length)) {
+      const tr = track(r);
+      if (tr.total < 2 * BADGE + 4) continue;
+      for (const s of [tr.total, 0]) {
+        const p = pointAt(tr, s), q = pointAt(tr, s ? s - 3 : 3), k = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+        beyond.push([p[0] + (p[0] - q[0]) / k * (BADGE + 0.25), p[1] + (p[1] - q[1]) / k * (BADGE + 0.25)]); // (its ring touching the end)
+        for (let a = BADGE + 0.5; a < Math.min(60, tr.total / 2); a += 1.5) on.push(pointAt(tr, s ? s - a : a));
+      }
+    }
+    // (on a line, rather in the daylight, where it covers only the lines' deeper shades, than in the night)
+    const day = ([x, y]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => !atNight(clamp(Math.floor(1 + (y + j * BADGE - PLOT.y) / ROW), 1, N), T0 + (x + i * BADGE - PLOT.x) / PLOT.w * (T1 - T0)));
+    return [...beyond, ...on.filter(day), ...on].find(([x, y]) => free(box(x, y)));
+  };
+  for (const runs of [...UPRIGHT.map(u => u.runs), ...KINDS.map(k => GC.lines[k]), ...POINTS.flatMap(o => KINDS.map(k => o.lines[k]))]) {
+    if (!runs.length) continue;
+    const [d, t] = runs[0][0], lst = lstAt(jdAt(d, t));
+    if (lsts.some(l => Math.abs(mod(l - lst + 12, 24) - 12) < 0.15)) continue; // the same sky as a line's that has one
+    lsts.push(lst);
+    const at = spot(runs);
+    if (!at) continue;
+    placed.push(box(...at));
+    SKY_DISCS.push({ x: at[0], y: at[1], f: skyFrame(lst, sinLat, cosLat) });
+  }
+}
+// a disc: in its ring (the paper's colour, so it reads on the night or the day), the night sky with the Milky Way's
+// band, broadest towards the centre, and the line down its middle; over the horizon's rim, the pole that's up as a
+// small cross, the anticentre (if its lines are drawn) and the centre as dots, on the rim while they're on the horizon
+// and left out while they're under it; the compass points in the ring. In pixels (the arcade), every part on the grid.
+function skyDisc(g, cx, cy, f, ring = true) {
+  const s = galaxyDisc(f, GC_V, POLE_V), R = DISC_R, at = ([x, y]) => [cx + R * x, cy + R * y], P = p => at(p).map(f2).join(' ');
+  const spot = ([x, y, alt]) => (alt < -1.5 ? null : alt < 0 ? at([x / Math.hypot(x, y), y / Math.hypot(x, y)]) : at([x, y]));
+  const pole = spot(s.pole), anti = ANTI_ON && spot(s.anti), centre = spot(s.centre), [poleC, antiC] = [TH.points.pole[0], TH.points.anti[0]];
+  if (TH.pixel) {
+    // each pixel of the ring and the disc by what's there, then the points as little sprites, snapped to the grid
+    const n = Math.ceil(BADGE / PIX), paint = {}, put = (k, x, y) => { paint[k] = (paint[k] || '') + `M${f2(x)} ${f2(y + PIX / 2)}h${PIX}`; };
+    for (let j = -n; j < n; j++) for (let i = -n; i < n; i++) {
+      const u = (i + 0.5) * PIX / R, v = (j + 0.5) * PIX / R, r = Math.hypot(u, v);
+      if (r > (ring ? BADGE : R) / R) continue;
+      put(r > BADGE / R - PIX / R ? 'frame' : r > 1 ? 'paper' : r > 1 - PIX / R ? 'rim' : s.cell(u, v, PIX / R) || 'sky', cx + i * PIX, cy + j * PIX);
+    }
+    const ink = { paper: TH.paper, frame: TH.frame, rim: SOFT, sky: SKY[0], band: `rgba(${TH.mw}, 0.4)`, core: `rgba(${TH.mw}, 0.7)`, line: TH.gc };
+    for (const k of ['paper', 'frame', 'sky', 'band', 'core', 'line', 'rim']) if (paint[k]) el('path', { d: paint[k], stroke: ink[k], 'stroke-width': PIX }, g);
+    const snap = ([x, y]) => [cx + Math.round((x - cx) / PIX - 0.5) * PIX, cy + Math.round((y - cy) / PIX - 0.5) * PIX];
+    if (pole) { const [x, y] = snap(pole); el('path', { d: `M${f2(x - PIX)} ${f2(y + PIX / 2)}h${f2(3 * PIX)}M${f2(x)} ${f2(y - PIX / 2)}h${PIX}M${f2(x)} ${f2(y + 1.5 * PIX)}h${PIX}`, stroke: poleC, 'stroke-width': PIX }, g); }
+    if (anti) { const [x, y] = snap(anti); el('path', { d: `M${f2(x)} ${f2(y + PIX / 2)}h${PIX}`, stroke: antiC, 'stroke-width': PIX }, g); }
+    if (centre) { const [x, y] = snap(centre); el('path', { d: `M${f2(x)} ${f2(y + PIX / 2)}h${f2(2 * PIX)}M${f2(x)} ${f2(y + 1.5 * PIX)}h${f2(2 * PIX)}`, stroke: TH.gc, 'stroke-width': PIX }, g); }
+  } else {
+    if (ring) el('circle', { cx: f2(cx), cy: f2(cy), r: f2(BADGE), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
+    const id = `sky${defs.childElementCount}`;
+    el('circle', { cx: f2(cx), cy: f2(cy), r: R }, el('clipPath', { id }, defs));
+    const inner = el('g', { 'clip-path': `url(#${id})` }, g), poly = list => list.map(pts => `M${pts.map(P).join('L')}Z`).join('');
+    el('circle', { cx: f2(cx), cy: f2(cy), r: R, fill: SKY[0] }, inner);
+    el('path', { d: `M${f2(cx - R)} ${f2(cy)}H${f2(cx + R)}M${f2(cx)} ${f2(cy - R)}V${f2(cy + R)}`, stroke: TH.grid[0], 'stroke-width': 0.1 }, inner);
+    el('path', { d: poly(s.band), fill: `rgba(${TH.mw}, 0.3)`, 'fill-rule': 'evenodd' }, inner);
+    el('path', { d: poly(s.core), fill: `rgba(${TH.mw}, 0.42)`, 'fill-rule': 'evenodd' }, inner);
+    el('path', { d: s.line.map(pts => `M${pts.map(P).join('L')}`).join(''), fill: 'none', stroke: TH.gc, 'stroke-width': 0.32, 'stroke-linejoin': 'round' }, inner);
+    el('circle', { cx: f2(cx), cy: f2(cy), r: R, fill: 'none', stroke: SOFT, 'stroke-width': 0.18 }, g);
+    const edge = TH.moonEdge;
+    if (pole) { const [x, y] = pole, d = `M${f2(x - 0.8)} ${f2(y)}h1.6M${f2(x)} ${f2(y - 0.8)}v1.6`; el('path', { d, stroke: edge, 'stroke-width': 0.6, 'stroke-linecap': 'round' }, g); el('path', { d, stroke: poleC, 'stroke-width': 0.28, 'stroke-linecap': 'round' }, g); }
+    for (const [p, r, c] of [[anti, 0.45, antiC], [centre, 0.6, TH.gc]]) if (p) el('circle', { cx: f2(p[0]), cy: f2(p[1]), r, fill: c, stroke: edge, 'stroke-width': 0.15 }, g);
+  }
+  if (ring) for (const [t, x, y] of [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]]) text(g, 'num', TH.pixel ? 2 : 1.55, 1, { x: f2(cx + x * (R + RING / 2)), y: f2(cy + y * (R + RING / 2)), 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
+}
 // the hours again in the daylight: written up each hour line where it meets sunset or sunrise, just outside the night,
 // as the clock shows them (lilac in summer, unless summer time is off); not where the line only grazes the daylight.
 // They go with the hour lines, and need the atmosphere's daylight.
@@ -1110,6 +1187,7 @@ names.forEach(({ o, seg, text }, i) => {
   const t = el('text', { ...fontOf('name', NAME_FS, 1), ...(o.galaxy ? { 'font-style': GALAXY_STYLE } : {}), fill: inDay ? deepen(o.color) : o.color, dy: f2(NAME_FS * 0.35), opacity: o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) }, chart);
   el('textPath', { href: `#name${i}`, startOffset: '50%', 'text-anchor': 'middle' }, t, text);
 });
+for (const { x, y, f } of SKY_DISCS) skyDisc(el('g', {}, labels), x, y, f);
 for (const m of PHASE_MARKS) {
   phaseMark(labels, m.x, m.y, m.r, m.q, m.day);
   if (m.pinned && LABELS) text(labels, 'num', 1.95, 1, { x: f2(m.x - m.pinned * (m.r + 0.8)), y: f2(m.y), 'text-anchor': m.pinned > 0 ? 'end' : 'start', 'dominant-baseline': 'central', ...noteInk(SOFT, 0.6) }, m.at);
@@ -1303,6 +1381,14 @@ if (GC_ON || POINTS.length) row('mw', `Over a haze, thicker where the Milky Way 
 if (GC_ON) pointRow(GC, `its centre, Sagittarius A*${upTo(GC)}`);
 for (const o of POINTS) pointRow(o, o.low ? `${o.what}, highest as the plane lies lowest` : `${o.what}${upTo(o)}`);
 if (UPRIGHT_ON) row('mw', `Soft band: upright, overhead${LABELS ? '; named by its horizon bearings' : ''}`, onDark((x, y) => { el('path', { d: `M${x} ${y}H${x + 10}`, stroke: `rgba(${TH.mw}, 0.3)`, 'stroke-width': 2.4 }, key); el('path', { d: `M${x} ${y}H${x + 10}`, stroke: `rgba(${TH.mw}, 0.9)`, 'stroke-width': 0.22 }, key); }));
+// the discs, by one of them in small: the one with the centre highest, for the band's arc and its bright heart (an
+// upright line straight across the middle reads as a sign); in one row where the column's full (seven fit)
+if (SKY_DISCS.length) {
+  const roomy = (rowsIn.mw || 0) <= 5, high = ({ f }) => f.up[0] * GC_V[0] + f.up[1] * GC_V[1] + f.up[2] * GC_V[2];
+  const keySky = SKY_DISCS.reduce((a, b) => high(b) > high(a) ? b : a);
+  row('mw', roomy ? 'Disc at a line’s end: the whole sky, the same all along it' : 'Disc at a line’s end: its whole sky (N up, E right)', (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
+  if (roomy) row('mw', '(overhead in the middle, the horizon round it; N up, E right)', () => {});
+}
 if ((rowsIn.mw || 0) < 7) row('mw', 'Best seen on moonless nights in full darkness', () => {});
 }
 // the reading note and the credit
@@ -1374,5 +1460,5 @@ function risoGrain() {
 }
 if (TH.finish) TH.finish();
 
-window.__ready = { style: STYLE, seasons: SEASONS.map(s => `${s.name} ${s.at}`), names: names.length, gcHighest: GC.highest, tiltMin: TILT_MIN, upright: UPRIGHT.map(u => u.text) };
+window.__ready = { style: STYLE, seasons: SEASONS.map(s => `${s.name} ${s.at}`), names: names.length, gcHighest: GC.highest, tiltMin: TILT_MIN, upright: UPRIGHT.map(u => u.text), discs: SKY_DISCS.map(({ x, y }) => [Math.round(x), Math.round(y)]) };
 })().catch(e => { window.__ready = { error: String(e.stack || e) }; });

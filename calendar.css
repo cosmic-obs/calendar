@@ -25,8 +25,8 @@ button { font: inherit; color: inherit; }
 /* the sky view opens over everything; while a night morphs into it the chart's controls step back */
 #skyframe { position: fixed; inset: 0; z-index: 10; width: 100%; height: 100%; border: 0; opacity: 0; pointer-events: none; transition: opacity 0.35s; background: transparent; }
 #skyframe.on { opacity: 1; pointer-events: auto; }
-.toolbar, .zoom, .panel, .hover, .menu { transition: opacity 0.3s; }
-body.morphing .toolbar, body.morphing .zoom, body.morphing .panel, body.morphing .hover, body.morphing .menu { opacity: 0; pointer-events: none; }
+.toolbar, .zoom, .panel, .hover, .skytip, .menu { transition: opacity 0.3s; }
+body.morphing .toolbar, body.morphing .zoom, body.morphing .panel, body.morphing .hover, body.morphing .skytip, body.morphing .menu { opacity: 0; pointer-events: none; }
 body.morphing #chart { pointer-events: none; }
 .pill.mini { padding: 5px 10px; font-size: 11px; align-self: center; }
 /* a finder's reticle, its hotspot at the centre: white over the sky, cyan over a line; a closed hand only while dragging */
@@ -120,6 +120,14 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
   font: 400 12px var(--font-data); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
   font-variant-numeric: tabular-nums;
 }
+/* the Milky Way's sky beside the pointer, over one of its lines (chart.js places it) */
+.skytip {
+  position: fixed; z-index: 2; left: 0; top: 0; width: 168px; box-sizing: border-box; margin: 0; padding: 6px 8px 8px; pointer-events: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+}
+.skytip canvas { display: block; width: 138px; height: 138px; margin: 0 auto; }
+.skytip p { margin: 1px 0 0; font: 400 11px/1.35 var(--font-data); color: var(--soft); text-align: center; white-space: pre-line; }
+.skytip p.name { margin-top: 3px; font-style: italic; font-weight: 500; }
 .panel {
   position: fixed; z-index: 3; left: 12px; right: 12px; bottom: calc(var(--bar-h, 52px) + 10px);
   max-width: 440px; margin-inline: auto; padding: 14px 16px 15px;
