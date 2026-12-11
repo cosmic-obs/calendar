@@ -481,8 +481,9 @@ function domePlane({ g, f, P, R, disc, bodies }) {
 // sky by the pointer over one of its lines: the night sky as on a map (galaxyDisc, astro.js), its band broadest
 // towards the centre with its line down the middle, then over the horizon's rim the pole that's up as a small cross,
 // the anticentre (while anything of its is on) and the centre as dots, each on the rim while it's on the horizon and
-// left out while it's under it, and the compass points round the rim
-function drawGalaxyDisc(g, cx, cy, R, f) {
+// left out while it's under it, and the compass points round the rim. Small (on the picked night): no compass points,
+// finer marks, and rimmed in the picked night's colour
+function drawGalaxyDisc(g, cx, cy, R, f, small = false) {
   const s = galaxyDisc(f, GC.v, POLE.v), P = ([x, y]) => [cx + R * x, cy + R * y];
   const disc = () => { g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); };
   const path = (list, close) => { g.beginPath(); for (const pts of list) { pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(p))); if (close) g.closePath(); } };
@@ -492,22 +493,51 @@ function drawGalaxyDisc(g, cx, cy, R, f) {
   g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
   path(s.band, true); g.fillStyle = `rgba(${MW_RGB}, 0.22)`; g.fill('evenodd');
   path(s.core, true); g.fillStyle = `rgba(${MW_RGB}, 0.28)`; g.fill('evenodd');
-  path(s.line, false); g.strokeStyle = GC_COLOR; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke();
+  path(s.line, false); g.strokeStyle = GC_COLOR; g.lineWidth = small ? 1.1 : 1.6; g.lineJoin = 'round'; g.stroke();
   g.restore();
-  disc(); g.strokeStyle = 'rgba(147, 160, 181, 0.6)'; g.lineWidth = 1.2; g.stroke(); // the horizon
+  disc(); g.strokeStyle = small ? 'rgba(95, 208, 220, 0.9)' : 'rgba(147, 160, 181, 0.6)'; g.lineWidth = 1.2; g.stroke(); // the horizon
   const spot = ([x, y, alt]) => (alt < -1.5 ? null : alt < 0 ? P([x / Math.hypot(x, y), y / Math.hypot(x, y)]) : P([x, y]));
   const edge = 'rgba(7, 13, 26, 0.85)', pole = spot(s.pole);
   if (pole) {
-    const [x, y] = pole, cr = (w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y - 4); g.lineTo(x, y + 4); g.stroke(); };
-    g.lineCap = 'round'; cr(4, edge); cr(1.8, POLE_COLOR); g.lineCap = 'butt';
+    const [x, y] = pole, a = small ? 2.6 : 4, cr = (w, c) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - a, y); g.lineTo(x + a, y); g.moveTo(x, y - a); g.lineTo(x, y + a); g.stroke(); };
+    g.lineCap = 'round'; cr(small ? 3 : 4, edge); cr(small ? 1.3 : 1.8, POLE_COLOR); g.lineCap = 'butt';
   }
-  for (const [p, r, c] of [[bodyOn(GAC) && spot(s.anti), 3, GAC_COLOR], [spot(s.centre), 3.8, GC_COLOR]]) {
+  for (const [p, r, c] of [[bodyOn(GAC) && spot(s.anti), small ? 2.1 : 3, GAC_COLOR], [spot(s.centre), small ? 2.7 : 3.8, GC_COLOR]]) {
     if (!p) continue;
     g.beginPath(); g.arc(p[0], p[1], r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.strokeStyle = edge; g.lineWidth = 1.2; g.stroke();
   }
+  if (small) return s;
   g.font = '600 9.5px "IBM Plex Mono", ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#93a0b5';
   for (const [t, x, y] of [['N', cx, cy - R - 7], ['S', cx, cy + R + 7.5], ['E', cx + R + 7, cy], ['W', cx - R - 7, cy]]) g.fillText(t, x, y + 0.5);
   return s;
+}
+// the picked night's discs (Sky discs, with the Chart menu's Picked night): where the night crosses each of the Milky
+// Way's lines, the sky then in a small disc on the crossing. Lines crossing it together (the same sky) share one; a disc
+// that would cover another moves above or below the night, on a stem. Placed with the names (kept clear of them), drawn
+// over the lines, and under the pointer, as its line, it shows the sky beside it (galaxyHit)
+let NIGHT_DISCS = [];
+function placeNightDiscs() {
+  NIGHT_DISCS = [];
+  if (!SHOW['mw-plane.discs'] || !SHOW.pickedNight) return;
+  const d = selDay, y = Y(d + 0.5), r = 11, all = [];
+  if (y < plot.y || y > plot.y + plot.h) return;
+  for (const o of [...GALAXY, ...MW_PLANE.parts.filter(planePartOn)]) for (const kind of kindsOf(o)) {
+    const t = lineAt(o, kind, d), x = t == null ? NaN : X(t);
+    if (x > plot.x + r && x < plot.x + plot.w - r) all.push({ o, kind, t, x });
+  }
+  for (const c of all.sort((a, b) => a.x - b.x)) {
+    const jd = jdAt(d, c.t), lst = lstAt(jd);
+    if (NIGHT_DISCS.some(n => Math.abs(mod(n.lst - lst + 12, 24) - 12) < 0.15)) continue;
+    const tag = v => tagBox && c.x + r > tagBox.x && c.x - r < tagBox.x + tagBox.w && v + r > tagBox.y && v - r < tagBox.y + tagBox.h; // (the night's tag)
+    const cy = [y, y - 2 * r - 8, y + 2 * r + 8].find(v => v - r > plot.y && v + r < plot.y + plot.h && !tag(v) && !NIGHT_DISCS.some(n => Math.hypot(n.x - c.x, n.cy - v) < 2 * r + 3));
+    if (cy != null) NIGHT_DISCS.push({ ...c, d, y, cy, r, lst, f: horizonFrame(jd) });
+  }
+}
+function drawNightDiscs() {
+  for (const n of NIGHT_DISCS) {
+    if (n.cy !== n.y) { ctx.strokeStyle = 'rgba(95, 208, 220, 0.9)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(n.x, n.cy + (n.cy < n.y ? n.r : -n.r)); ctx.stroke(); }
+    drawGalaxyDisc(ctx, n.x, n.cy, n.r, n.f, true);
+  }
 }
 // in words: the plane's tilt (lowest, where the pole on the place's side is highest) and where the centre is (on the
 // horizon, rising in the east or setting in the west)
@@ -599,13 +629,15 @@ const GROUPS = {
     options: [
       ['Its plane', [
         ['mw-plane.upright', 'Upright', 'Standing through the point overhead: named with its bearings on the horizon. (It lies lowest when the pole on your side of the sky is highest)'],
-        ['mw-plane.discs', 'Sky discs', "The whole sky in a small disc, overhead in the middle and the horizon round it, with the Milky Way alone: beside the pointer over any of its lines (or a tap on one), and on the poster at the lines' ends. It lies the same way all along a line"],
+        ['mw-plane.discs', 'Sky discs', "The whole sky in a small disc, overhead in the middle and the horizon round it, with the Milky Way alone: beside the pointer over any of its lines (or a tap on one), on the picked night where it crosses them, and on the poster. It lies the same way all along a line"],
       ]],
     ],
     aids: ['mw-plane.discs'], // (on to begin with: a way its lines show, not a thing drawn, so alone it doesn't light the menu)
     compute: computeGalaxy,
     labelled: () => [...GALAXY, ...MW_PLANE.parts.filter(planePartOn)],
     under(lw, day) { if (MW_PLANE.keys.some(k => SHOW[k])) drawPlane(lw, day); },
+    place(placed) { placeNightDiscs(); for (const n of NIGHT_DISCS) placed.push({ x: n.x - n.r - 2, y: n.cy - n.r - 2, w: 2 * n.r + 4, h: 2 * n.r + 4, o: null }); },
+    marks: drawNightDiscs,
     readout(d, t) { if (!groupOn(this)) return ''; const g = galaxyAt(d, t); return ` · Milky Way ${g.centre}, ${g.tilt}`; },
     cardRow(o, d, t) { if (o === GC || !groupOn(this)) return null; const g = galaxyAt(d, t); return ['Galaxy', `${g.centre}, ${g.tilt}`]; },
     curve(o, d, draw) { if (o !== GC && groupOn(this)) draw(tt => altAt(GC, d, tt), `rgba(${MW_RGB}, 0.85)`, 1.2); },

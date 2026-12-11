@@ -9,6 +9,9 @@
 const Q = new URLSearchParams(location.search);
 const PLACE = { name: Q.get('name') || 'Dublin', lat: +(Q.get('lat') ?? 53.35), lon: +(Q.get('lon') ?? -6.26), zone: Q.get('zone') || 'Europe/Dublin' };
 const YEAR = +(Q.get('year') || 2027);
+// &focus=milky-way (as the Milky Way Calendar's Poster button opens it): how the Milky Way lies is the point of it, so
+// each line's sky disc sits in a row under the chart, dotted up to its line, the chart a little shorter to make room
+const FOCUS = Q.get('focus') === 'milky-way';
 // the nights shown: the year, or from one date up to (not including) another, as &from=2026-06-21&to=2027-06-21
 const isoDay = v => { const [y, m, d] = v.split('-').map(Number); return Date.UTC(y, m - 1, d); };
 
@@ -491,7 +494,7 @@ const STD_NAME = (() => {
   const n = new Intl.DateTimeFormat('en-US', { timeZone: PLACE.zone, timeZoneName: 'short' }).formatToParts(START + (d - 1) * DAY + 12 * 3.6e6).find(x => x.type === 'timeZoneName')?.value;
   return n && !/^(GMT|UTC)[+-]/.test(n) ? n : `UTC${STD < 0 ? '−' : '+'}${Math.abs(STD)}`;
 })();
-const PLOT = { x: 42, y: 24, w: 336, h: 494 };
+const PLOT = { x: 42, y: 24, w: 336, h: FOCUS ? 452 : 494 };
 const X = t => PLOT.x + (t - T0) / (T1 - T0) * PLOT.w, Y = d => PLOT.y + (d - 1) / N * PLOT.h, ROW = PLOT.h / N;
 const CXW = PLOT.w / ((T1 - T0) * 12); // five minutes across, the arcade style's pixel
 const qx = (x, f = Math.round) => PLOT.x + f((x - PLOT.x) / CXW) * CXW;
@@ -941,6 +944,7 @@ for (const { d, name, at } of shown('seasons') && LABELS ? SEASONS : []) {
 const GC_V = radecVec(GC.ra, GC.dec), POLE_V = radecVec(POLE.ra, POLE.dec), ANTI_ON = POINTS.some(o => o.look === 'anti');
 const DISC_R = 4.4, RING = 2.1, BADGE = DISC_R + RING;
 const SKY_DISCS = [];
+let FOCUS_K = 1; // (the discs' size under the chart)
 if (shown('mw-plane.discs')) {
   const box = (x, y) => ({ x: x - BADGE - 0.2, y: y - BADGE - 0.2, w: 2 * BADGE + 0.4, h: 2 * BADGE + 0.4 }), lsts = [];
   const spot = runs => {
@@ -958,32 +962,80 @@ if (shown('mw-plane.discs')) {
     const day = ([x, y]) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => !atNight(clamp(Math.floor(1 + (y + j * BADGE - PLOT.y) / ROW), 1, N), T0 + (x + i * BADGE - PLOT.x) / PLOT.w * (T1 - T0)));
     return [...beyond, ...on.filter(day), ...on].find(([x, y]) => free(box(x, y)));
   };
-  for (const runs of [...UPRIGHT.map(u => u.runs), ...KINDS.map(k => GC.lines[k]), ...POINTS.flatMap(o => KINDS.map(k => o.lines[k]))]) {
+  const kindName = (base, k) => (k === 'transit' ? base : `${base} ${k === 'rise' ? 'Rise' : 'Set'}`);
+  const lines = [
+    ...UPRIGHT.map(u => ({ runs: u.runs, name: `Upright ${u.ends}`, color: `rgba(${TH.mw}, 0.9)` })),
+    ...KINDS.map(k => ({ runs: GC.lines[k], name: kindName('Galactic Centre', k), color: GC.color })),
+    ...POINTS.flatMap(o => KINDS.map(k => ({ runs: o.lines[k], name: kindName(o.id, k), color: o.color }))),
+  ];
+  for (const { runs, name, color } of lines) {
     if (!runs.length) continue;
     const [d, t] = runs[0][0], lst = lstAt(jdAt(d, t));
     if (lsts.some(l => Math.abs(mod(l - lst + 12, 24) - 12) < 0.15)) continue; // the same sky as a line's that has one
     lsts.push(lst);
+    const f = skyFrame(lst, sinLat, cosLat);
+    // under the chart, joined to the line where it's lowest on the sheet
+    if (FOCUS) { const low = runs.flat().reduce((a, p) => (p[0] > a[0] ? p : a)); SKY_DISCS.push({ f, name, color, anchor: [X(low[1]), Y(low[0] + 0.5)] }); continue; }
     const at = spot(runs);
     if (!at) continue;
     placed.push(box(...at));
-    SKY_DISCS.push({ x: at[0], y: at[1], f: skyFrame(lst, sinLat, cosLat) });
+    SKY_DISCS.push({ x: at[0], y: at[1], f, name, color });
   }
+  // the row under the chart: in the order their lines reach down to it, each as near under its line as the others let
+  // it be, as big as there's room for (up to about 26 mm across, in its ring)
+  if (FOCUS && SKY_DISCS.length) {
+    SKY_DISCS.sort((a, b) => a.anchor[0] - b.anchor[0]);
+    const n = SKY_DISCS.length, S = Math.min(46, 384 / n), lo = 18 + S / 2, hi = 402 - S / 2, xs = SKY_DISCS.map(o => clamp(o.anchor[0], lo, hi));
+    FOCUS_K = Math.min(1.8, (S - 6) / (2 * BADGE));
+    // runs of discs that would touch, each spread evenly about the middle of where its lines want them
+    const runs = [];
+    xs.forEach((x, i) => {
+      runs.push({ from: i, n: 1, at: x });
+      for (let r = runs.at(-1), q = runs.at(-2); q && q.at + q.n * S > r.at; r = runs.at(-1), q = runs.at(-2)) {
+        runs.pop(); q.n += r.n;
+        q.at = clamp(xs.slice(q.from, q.from + q.n).reduce((a, x, j) => a + x - j * S, 0) / q.n, lo, hi - (q.n - 1) * S);
+      }
+    });
+    for (const r of runs) for (let j = 0; j < r.n; j++) xs[r.from + j] = r.at + j * S;
+    SKY_DISCS.forEach((o, i) => Object.assign(o, { x: xs[i], y: PLOT.y + PLOT.h + 17 + BADGE * FOCUS_K }));
+    // (lines whose lowest points are on the same hour, as at the chart's edge, dotted down side by side)
+    SKY_DISCS.forEach((o, i) => { o.drop = o.anchor[0]; for (const p of SKY_DISCS.slice(0, i)) if (Math.abs(p.drop - o.drop) < 1.1) o.drop = p.drop + 1.1; });
+  }
+}
+// how the Milky Way lies in a disc's sky, in words, as the calendar has them: its tilt (lowest, where the pole on the
+// place's side is highest), and where its centre is (rising in the east, setting in the west)
+const C16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const discWords = s => {
+  const tilt = Math.round(s.tilt), [x, y, alt] = s.centre, z = mod(Math.atan2(x, -y) * R2D, 360), dir = C16[Math.round(z / 22.5) % 16];
+  return [tilt < 3 ? 'flat on the horizon' : tilt > 87 ? 'upright, overhead' : `${Math.abs(s.tilt - TILT_MIN) < 0.5 ? 'lowest: ' : ''}tilted ${tilt}°`,
+    Math.abs(alt - HORIZON) < 0.6 ? `centre ${z < 180 ? 'rising' : 'setting'} ${dir}` : alt > HORIZON ? `centre ${Math.round(alt)}° up ${dir}` : 'centre down'];
+};
+// a disc under the chart, dotted up to its line's lowest point (broken round the hours under the chart, and marked
+// there with a dot), named, with how the Milky Way lies in it
+function focusDisc(g, { x, y, f, name, color, anchor: [ax, ay], drop }) {
+  const B = PLOT.y + PLOT.h, out = BADGE * FOCUS_K, dots = { fill: 'none', stroke: color, 'stroke-width': 0.32, 'stroke-linecap': 'round', 'stroke-dasharray': '0.01 0.9' };
+  if (ay < B - 0.8) el('path', { d: `M${f2(ax)} ${f2(ay)}H${f2(drop)}V${f2(B)}`, ...dots }, g);
+  el('path', { d: `M${f2(drop)} ${f2(B + 6.8)}L${f2(x)} ${f2(y - out - 0.5)}`, ...dots }, g);
+  el('circle', { cx: f2(ax), cy: f2(ay), r: 0.6, fill: color, stroke: TH.moonEdge, 'stroke-width': 0.15 }, g);
+  skyDisc(g, x, y, f, true, FOCUS_K);
+  text(g, 'label', 2.45, 2, { x: f2(x), y: f2(y + out + 3.6), 'text-anchor': 'middle', fill: INK }, name);
+  discWords(galaxyDisc(f, GC_V, POLE_V)).forEach((w, i) => text(g, 'label', 2.3, 0, { x: f2(x), y: f2(y + out + 6.9 + 3.1 * i), 'text-anchor': 'middle', fill: SOFT }, w));
 }
 // a disc: in its ring (the paper's colour, so it reads on the night or the day), the night sky with the Milky Way's
 // band, broadest towards the centre, and the line down its middle; over the horizon's rim, the pole that's up as a
 // small cross, the anticentre (if its lines are drawn) and the centre as dots, on the rim while they're on the horizon
 // and left out while they're under it; the compass points in the ring. In pixels (the arcade), every part on the grid.
-function skyDisc(g, cx, cy, f, ring = true) {
-  const s = galaxyDisc(f, GC_V, POLE_V), R = DISC_R, at = ([x, y]) => [cx + R * x, cy + R * y], P = p => at(p).map(f2).join(' ');
+function skyDisc(g, cx, cy, f, ring = true, k = 1) {
+  const s = galaxyDisc(f, GC_V, POLE_V), R = DISC_R * k, OUT = R + RING * k, m = k ** 0.75, w = k ** 0.6, at = ([x, y]) => [cx + R * x, cy + R * y], P = p => at(p).map(f2).join(' ');
   const spot = ([x, y, alt]) => (alt < -1.5 ? null : alt < 0 ? at([x / Math.hypot(x, y), y / Math.hypot(x, y)]) : at([x, y]));
   const pole = spot(s.pole), anti = ANTI_ON && spot(s.anti), centre = spot(s.centre), [poleC, antiC] = [TH.points.pole[0], TH.points.anti[0]];
   if (TH.pixel) {
     // each pixel of the ring and the disc by what's there, then the points as little sprites, snapped to the grid
-    const n = Math.ceil(BADGE / PIX), paint = {}, put = (k, x, y) => { paint[k] = (paint[k] || '') + `M${f2(x)} ${f2(y + PIX / 2)}h${PIX}`; };
+    const n = Math.ceil(OUT / PIX), paint = {}, put = (k, x, y) => { paint[k] = (paint[k] || '') + `M${f2(x)} ${f2(y + PIX / 2)}h${PIX}`; };
     for (let j = -n; j < n; j++) for (let i = -n; i < n; i++) {
       const u = (i + 0.5) * PIX / R, v = (j + 0.5) * PIX / R, r = Math.hypot(u, v);
-      if (r > (ring ? BADGE : R) / R) continue;
-      put(r > BADGE / R - PIX / R ? 'frame' : r > 1 ? 'paper' : r > 1 - PIX / R ? 'rim' : s.cell(u, v, PIX / R) || 'sky', cx + i * PIX, cy + j * PIX);
+      if (r > (ring ? OUT : R) / R) continue;
+      put(r > OUT / R - PIX / R ? 'frame' : r > 1 ? 'paper' : r > 1 - PIX / R ? 'rim' : s.cell(u, v, PIX / R) || 'sky', cx + i * PIX, cy + j * PIX);
     }
     const ink = { paper: TH.paper, frame: TH.frame, rim: SOFT, sky: SKY[0], band: `rgba(${TH.mw}, 0.4)`, core: `rgba(${TH.mw}, 0.7)`, line: TH.gc };
     for (const k of ['paper', 'frame', 'sky', 'band', 'core', 'line', 'rim']) if (paint[k]) el('path', { d: paint[k], stroke: ink[k], 'stroke-width': PIX }, g);
@@ -992,7 +1044,7 @@ function skyDisc(g, cx, cy, f, ring = true) {
     if (anti) { const [x, y] = snap(anti); el('path', { d: `M${f2(x)} ${f2(y + PIX / 2)}h${PIX}`, stroke: antiC, 'stroke-width': PIX }, g); }
     if (centre) { const [x, y] = snap(centre); el('path', { d: `M${f2(x)} ${f2(y + PIX / 2)}h${f2(2 * PIX)}M${f2(x)} ${f2(y + 1.5 * PIX)}h${f2(2 * PIX)}`, stroke: TH.gc, 'stroke-width': PIX }, g); }
   } else {
-    if (ring) el('circle', { cx: f2(cx), cy: f2(cy), r: f2(BADGE), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
+    if (ring) el('circle', { cx: f2(cx), cy: f2(cy), r: f2(OUT), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
     const id = `sky${defs.childElementCount}`;
     el('circle', { cx: f2(cx), cy: f2(cy), r: R }, el('clipPath', { id }, defs));
     const inner = el('g', { 'clip-path': `url(#${id})` }, g), poly = list => list.map(pts => `M${pts.map(P).join('L')}Z`).join('');
@@ -1000,13 +1052,13 @@ function skyDisc(g, cx, cy, f, ring = true) {
     el('path', { d: `M${f2(cx - R)} ${f2(cy)}H${f2(cx + R)}M${f2(cx)} ${f2(cy - R)}V${f2(cy + R)}`, stroke: TH.grid[0], 'stroke-width': 0.1 }, inner);
     el('path', { d: poly(s.band), fill: `rgba(${TH.mw}, 0.3)`, 'fill-rule': 'evenodd' }, inner);
     el('path', { d: poly(s.core), fill: `rgba(${TH.mw}, 0.42)`, 'fill-rule': 'evenodd' }, inner);
-    el('path', { d: s.line.map(pts => `M${pts.map(P).join('L')}`).join(''), fill: 'none', stroke: TH.gc, 'stroke-width': 0.32, 'stroke-linejoin': 'round' }, inner);
-    el('circle', { cx: f2(cx), cy: f2(cy), r: R, fill: 'none', stroke: SOFT, 'stroke-width': 0.18 }, g);
+    el('path', { d: s.line.map(pts => `M${pts.map(P).join('L')}`).join(''), fill: 'none', stroke: TH.gc, 'stroke-width': f2(0.32 * w), 'stroke-linejoin': 'round' }, inner);
+    el('circle', { cx: f2(cx), cy: f2(cy), r: R, fill: 'none', stroke: SOFT, 'stroke-width': f2(0.18 * w) }, g);
     const edge = TH.moonEdge;
-    if (pole) { const [x, y] = pole, d = `M${f2(x - 0.8)} ${f2(y)}h1.6M${f2(x)} ${f2(y - 0.8)}v1.6`; el('path', { d, stroke: edge, 'stroke-width': 0.6, 'stroke-linecap': 'round' }, g); el('path', { d, stroke: poleC, 'stroke-width': 0.28, 'stroke-linecap': 'round' }, g); }
-    for (const [p, r, c] of [[anti, 0.45, antiC], [centre, 0.6, TH.gc]]) if (p) el('circle', { cx: f2(p[0]), cy: f2(p[1]), r, fill: c, stroke: edge, 'stroke-width': 0.15 }, g);
+    if (pole) { const [x, y] = pole, d = `M${f2(x - 0.8 * m)} ${f2(y)}h${f2(1.6 * m)}M${f2(x)} ${f2(y - 0.8 * m)}v${f2(1.6 * m)}`; el('path', { d, stroke: edge, 'stroke-width': f2(0.6 * m), 'stroke-linecap': 'round' }, g); el('path', { d, stroke: poleC, 'stroke-width': f2(0.28 * m), 'stroke-linecap': 'round' }, g); }
+    for (const [p, r, c] of [[anti, 0.45 * m, antiC], [centre, 0.6 * m, TH.gc]]) if (p) el('circle', { cx: f2(p[0]), cy: f2(p[1]), r, fill: c, stroke: edge, 'stroke-width': 0.15 }, g);
   }
-  if (ring) for (const [t, x, y] of [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]]) text(g, 'num', TH.pixel ? 2 : 1.55, 1, { x: f2(cx + x * (R + RING / 2)), y: f2(cy + y * (R + RING / 2)), 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
+  if (ring) for (const [t, x, y] of [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]]) text(g, 'num', TH.pixel ? 2 * Math.round(w) : 1.55 * w, 1, { x: f2(cx + x * (R + RING * k / 2)), y: f2(cy + y * (R + RING * k / 2)), 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
 }
 // the hours again in the daylight: written up each hour line where it meets sunset or sunrise, just outside the night,
 // as the clock shows them (lilac in summer, unless summer time is off); not where the line only grazes the daylight.
@@ -1187,7 +1239,7 @@ names.forEach(({ o, seg, text }, i) => {
   const t = el('text', { ...fontOf('name', NAME_FS, 1), ...(o.galaxy ? { 'font-style': GALAXY_STYLE } : {}), fill: inDay ? deepen(o.color) : o.color, dy: f2(NAME_FS * 0.35), opacity: o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) }, chart);
   el('textPath', { href: `#name${i}`, startOffset: '50%', 'text-anchor': 'middle' }, t, text);
 });
-for (const { x, y, f } of SKY_DISCS) skyDisc(el('g', {}, labels), x, y, f);
+for (const o of SKY_DISCS) if (FOCUS) focusDisc(el('g'), o); else skyDisc(el('g', {}, labels), o.x, o.y, o.f); // (under the chart, out of its clip)
 for (const m of PHASE_MARKS) {
   phaseMark(labels, m.x, m.y, m.r, m.q, m.day);
   if (m.pinned && LABELS) text(labels, 'num', 1.95, 1, { x: f2(m.x - m.pinned * (m.r + 0.8)), y: f2(m.y), 'text-anchor': m.pinned > 0 ? 'end' : 'start', 'dominant-baseline': 'central', ...noteInk(SOFT, 0.6) }, m.at);
@@ -1386,14 +1438,15 @@ if (UPRIGHT_ON) row('mw', `Soft band: upright, overhead${LABELS ? '; named by it
 if (SKY_DISCS.length) {
   const roomy = (rowsIn.mw || 0) <= 5, high = ({ f }) => f.up[0] * GC_V[0] + f.up[1] * GC_V[1] + f.up[2] * GC_V[2];
   const keySky = SKY_DISCS.reduce((a, b) => high(b) > high(a) ? b : a);
-  row('mw', roomy ? 'Disc at a line’s end: the whole sky, the same all along it' : 'Disc at a line’s end: its whole sky (N up, E right)', (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
+  const where = FOCUS ? 'Disc below, dotted to its line' : 'Disc at a line’s end';
+  row('mw', roomy ? `${where}: the whole sky, the same all along it` : `${where}: its whole sky (N up, E right)`, (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
   if (roomy) row('mw', '(overhead in the middle, the horizon round it; N up, E right)', () => {});
 }
 if ((rowsIn.mw || 0) < 7) row('mw', 'Best seen on moonless nights in full darkness', () => {});
 }
 // the reading note and the credit
 text(svg, 'label', 2.75, 0, { x: 18, y: 578, fill: SOFT }, `${PLACE.name}, ${fmtLat} · ${RANGE} · ${MIDNIGHT ? 'each row runs midnight to midnight: one day, its date down both sides' : ONE_DATE ? 'each row runs 3 am to 10 pm: one day, its date down both sides' : ALLDAY ? 'each row runs noon to noon: its first date on the left, the next on the right' : 'each row is one night: its evening’s date on the left, its morning’s on the right'} · read across a row: where a line crosses it is the time · times are ${STD_NAME}${summer}`);
-text(svg, 'label', 2.75, 0, { x: 18, y: 583, fill: SOFT }, 'Planet positions from JPL’s approximate orbital elements; the Moon after Meeus. Interactive version: cosmic-obs.github.io/calendar/planets');
+text(svg, 'label', 2.75, 0, { x: 18, y: 583, fill: SOFT }, `${PLANETS_ON.length ? 'Planet positions from JPL’s approximate orbital elements; the Moon' : 'The Moon'} after Meeus. Interactive version: cosmic-obs.github.io/calendar/${FOCUS ? 'milky-way' : 'planets'}`);
 if (TH.footnote) text(svg, 'label', 2.75, 0, { x: 18, y: 588, fill: SOFT }, TH.footnote);
 
 // ---------- the styles' finishing ----------
@@ -1460,5 +1513,5 @@ function risoGrain() {
 }
 if (TH.finish) TH.finish();
 
-window.__ready = { style: STYLE, seasons: SEASONS.map(s => `${s.name} ${s.at}`), names: names.length, gcHighest: GC.highest, tiltMin: TILT_MIN, upright: UPRIGHT.map(u => u.text), discs: SKY_DISCS.map(({ x, y }) => [Math.round(x), Math.round(y)]) };
+window.__ready = { style: STYLE, focus: FOCUS, seasons: SEASONS.map(s => `${s.name} ${s.at}`), names: names.length, gcHighest: GC.highest, tiltMin: TILT_MIN, upright: UPRIGHT.map(u => u.text), discs: SKY_DISCS.map(({ x, y }) => [Math.round(x), Math.round(y)]) };
 })().catch(e => { window.__ready = { error: String(e.stack || e) }; });

@@ -34,7 +34,7 @@ const KEY = [
   ['class="phases"', 'The Moon\'s phases (Moon menu): a small Moon at the moment of each new Moon, first quarter, full Moon and last quarter, lit on the side it is from here. The pointer over one names it, with the time. Moonlight goes right round the day with the whole day in Hours', 'moon'],
   ['class="ml"', 'Silver line (Moon menu): when the Moon is highest in the sky. Its lines carry on faintly through the daylight', 'moon'],
   ['class="mup"', 'Silver chevrons: moonrise (pointing up) and moonset (pointing down). The Moon comes round about 50 minutes later each night, so its lines slant across the chart, a new set each month', 'moon'],
-  ['class="gc"', "Violet line (Milky Way menu): when the centre of the Milky Way (Sagittarius A*) is highest in the sky; violet chevrons: when it rises and sets. All the Milky Way is violet, named in italics, each line over a haze as thick as the Milky Way is there: the centre's boldest and haziest, the bright heart of it. With Sky discs on (Milky Way menu), the pointer over any of its lines, or a tap on one, shows beside it a small disc of the whole sky as the dome draws it, with the Milky Way alone: it lies the same way all along a line, on any night", 'mw'],
+  ['class="gc"', "Violet line (Milky Way menu): when the centre of the Milky Way (Sagittarius A*) is highest in the sky; violet chevrons: when it rises and sets. All the Milky Way is violet, named in italics, each line over a haze as thick as the Milky Way is there: the centre's boldest and haziest, the bright heart of it. With Sky discs on (Milky Way menu), the pointer over any of its lines, or a tap on one, shows beside it a small disc of the whole sky as the dome draws it, with the Milky Way alone: it lies the same way all along a line, on any night. The picked night has one where it crosses each line", 'mw'],
   ['class="anti"', "Pale violet (Milky Way menu), fainter, over less haze, looking out through the thin rim of the disc: the anticentre, the point straight opposite the centre, in Taurus, with the same Height options. It's highest when the centre is lowest, and up while the centre is down", 'mw'],
   ['class="poles"', "Blue-violet, thin, with hardly any haze (Milky Way menu), looking straight out of the disc: its north and south poles, the axis of its disc, with the same Height options as the rest. With one overhead the plane lies round the horizon; with one on the horizon, the plane stands upright. So the highest line of the pole on your side of the sky (the north pole's, north of the equator) is when the plane lies lowest", 'mw'],
   ['class="mwup"', "Soft violet band: the plane of the Milky Way stands upright, through the point overhead. It's named with the compass bearings where the band meets the horizon", 'mw'],
@@ -826,6 +826,15 @@ function draw() {
     if (SHOW.labels) placed.push({ x: Math.min(X(T1), plot.x + plot.w) - 4 - w - (s.pinned > 0 ? 15 : 0), y, w, h: 14, o: null });
     placed.push({ x: momentX(s) - 7, y: Y(s.d + 0.5) - 7, w: 14, h: 14, o: null });
   }
+  // the picked night's tag (Chart menu, with its name going with Labels), before the groups' marks, so the Milky Way's
+  // discs on the night keep clear of it
+  const nText = nightText(selDay, plot.w - 24), nw = ctx.measureText(nText).width + 10;
+  let ny = Y(selDay) - 17;
+  if (ny < plot.y + 2) ny = Y(selDay + 1) + 2;
+  const nightBox = SHOW.pickedNight && SHOW.labels ? { x: Math.min(X(T1), plot.x + plot.w) - 6 - nw, y: ny, w: nw, h: 15, o: null } : null;
+  if (nightBox) placed.push(nightBox);
+  tagBox = nightBox;
+  ctx.font = FONT_S;
   for (const g of ACTIVE) g.place?.(placed); // a group's marks (the Moon's phases), kept clear of names
   const dstMarks = [], clockText = SHOW.summerTime && SHOW.labels; // summer time's names and times (Chart menu, Labels)
   if (clockText) for (const [d0, d1, off] of DST_SPANS) for (const [d, text] of [[d0, `clocks go forward ${fmtOff(off).slice(1)}`], [d1 + 1, 'clocks go back']]) {
@@ -834,14 +843,6 @@ function draw() {
     dstMarks.push({ x: x + 4, y: y + 13, text });
     placed.push({ x, y, w, h: 14, o: null });
   }
-  // the picked night's tag (Chart menu, with its name going with Labels)
-  ctx.font = FONT_S;
-  const nText = nightText(selDay, plot.w - 24), nw = ctx.measureText(nText).width + 10;
-  let ny = Y(selDay) - 17;
-  if (ny < plot.y + 2) ny = Y(selDay + 1) + 2;
-  const nightBox = SHOW.pickedNight && SHOW.labels ? { x: Math.min(X(T1), plot.x + plot.w) - 6 - nw, y: ny, w: nw, h: 15, o: null } : null;
-  if (nightBox) placed.push(nightBox);
-  tagBox = nightBox;
   ctx.font = FONT;
   // every line is named once, about the middle of what's in view; the line under the mouse is named by the pointer
   if (hov && isShown(hov)) placeLabel(hov, hovKind, hovDay);
@@ -1392,6 +1393,8 @@ function pick(px, py, radius) {
 // else where its plane stands upright, anywhere across the band; { o, kind, d, t: the moment on it, dist }
 function galaxyHit(px, py, radius) {
   if (!has('mw') || !SHOW['mw-plane.discs'] || !(px > plot.x && py > plot.y && py < plot.y + plot.h)) return null; // (with Sky discs off, as before them: not lit, and a tap's for the planets)
+  const nd = NIGHT_DISCS.find(n => Math.hypot(n.x - px, n.cy - py) < n.r + 2); // (one of the picked night's: its line)
+  if (nd) return { o: nd.o, kind: nd.kind, d: nd.d, t: nd.t, dist: 0 };
   for (let i = placed.length - 1; i >= 0; i--) {
     const b = placed[i];
     if (b.o?.galaxy && b.t != null && px >= b.x - 2 && px <= b.x + b.w + 2 && py >= b.y - 2 && py <= b.y + b.h + 2) return { o: b.o, kind: b.kind, d: b.d, t: b.t, dist: 0 };
@@ -2440,6 +2443,7 @@ if (EDITION.poster) $('posterbtn').addEventListener('click', () => {
   const mid = mod((T0 + T1) / 2, 24), hours = HOURS === 'now' ? (mid >= 6 && mid < 18 ? 'midnight' : 'day') : HOURS;
   if (hours !== 'night') q.set('hours', hours);
   const show = Object.keys(SHOW).filter(k => SHOW[k]).join(','); // (the names need no escaping)
+  if (EDITION.posterFocus) q.set('focus', EDITION.posterFocus); // (the Milky Way's: its discs in a row under the chart)
   open(`${BASE}poster/${location.protocol === 'file:' ? 'index.html' : ''}?${q}&show=${show}`, '_blank', 'noopener');
 });
 $('c-sky').addEventListener('click', () => openSkyAt(moment.d));
