@@ -1488,10 +1488,21 @@ else {
   KEY_COLS.forEach((c, i) => { COLX[c] = x; x += Math.max(13 + w[i] * k, measure(headOf(c), 'display', 3.3, 2)) + GAP; });
 }
 for (const draw of KEY_DRAW) draw();
-// the reading note and the credit
-text(svg, 'label', 2.75, 0, { x: 18, y: 578, fill: SOFT }, `${PLACE.name}, ${fmtLat} · ${RANGE} · ${MIDNIGHT ? 'each row runs midnight to midnight: one day, its date down both sides' : ONE_DATE ? 'each row runs 3 am to 10 pm: one day, its date down both sides' : ALLDAY ? 'each row runs noon to noon: its first date on the left, the next on the right' : 'each row is one night: its evening’s date on the left, its morning’s on the right'} · read across a row: where a line crosses it is the time · times are ${STD_NAME}${summer}`);
-text(svg, 'label', 2.75, 0, { x: 18, y: 583, fill: SOFT }, `${PLANETS_ON.length ? 'Planet positions from JPL’s approximate orbital elements; the Moon' : 'The Moon'} after Meeus. Interactive version: cosmic-obs.github.io/calendar/${EDITION}`);
-if (TH.footnote) text(svg, 'label', 2.75, 0, { x: 18, y: 588, fill: SOFT }, TH.footnote);
+// the reading note; then the rights and the credits, the same in every style and edition, and the edition's interactive
+// address: on one line, or where a style's letters are too wide for that, the rights still first and the credits that
+// don't fit carried onto a second; then the style's own note. Four lines sit a little closer, clear of the sheet's edge.
+const RIGHTS = '© cosmic-obs · CC BY-NC-SA 4.0';
+const CREDITS = ['Planet positions after JPL’s Approximate Positions of the Planets (E. M. Standish, NASA/JPL);', 'Sun and Moon after Meeus, Astronomical Algorithms.', 'Not endorsed by NASA or JPL.', `Interactive version: cosmic-obs.github.io/calendar/${EDITION}`];
+const fits = s => measure(s, 'label', 2.75, 0) <= 420 - 2 * 18; // (the sheet's width less its margins)
+let credited = CREDITS.length;
+while (credited && !fits(`${RIGHTS} · ${CREDITS.slice(0, credited).join(' ')}`)) credited--;
+const FOOT = [
+  `${PLACE.name}, ${fmtLat} · ${RANGE} · ${MIDNIGHT ? 'each row runs midnight to midnight: one day, its date down both sides' : ONE_DATE ? 'each row runs 3 am to 10 pm: one day, its date down both sides' : ALLDAY ? 'each row runs noon to noon: its first date on the left, the next on the right' : 'each row is one night: its evening’s date on the left, its morning’s on the right'} · read across a row: where a line crosses it is the time · times are ${STD_NAME}${summer}`,
+  [RIGHTS, ...(credited ? [CREDITS.slice(0, credited).join(' ')] : [])].join(' · '),
+  ...(credited < CREDITS.length ? [CREDITS.slice(credited).join(' ')] : []),
+  ...(TH.footnote ? [TH.footnote] : []),
+];
+FOOT.forEach((s, i) => text(svg, 'label', 2.75, 0, { x: 18, y: f2(578 + i * (FOOT.length > 3 ? 4.2 : 5)), fill: SOFT }, s));
 
 // ---------- the styles' finishing ----------
 // a canvas drawn by fn(g, rnd, w, h), as an image's address
