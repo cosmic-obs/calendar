@@ -629,7 +629,7 @@ const GROUPS = {
     options: [
       ['Its plane', [
         ['mw-plane.upright', 'Upright', 'Standing through the point overhead: named with its bearings on the horizon. (It lies lowest when the pole on your side of the sky is highest)'],
-        ['mw-plane.discs', 'Sky discs', "The whole sky in a small disc, overhead in the middle and the horizon round it, with the Milky Way alone: beside the pointer over any of its lines (or a tap on one), on the picked night where it crosses them, and on the poster. It lies the same way all along a line"],
+        ['mw-plane.discs', 'Sky discs', "The whole sky in a small disc, overhead in the middle and the horizon round it, with the Milky Way alone: beside the pointer over any of its lines (or a tap on one), on the picked night where it crosses them, and on the poster in a row under the chart, each dotted up to its line. It lies the same way all along a line"],
       ]],
     ],
     aids: ['mw-plane.discs'], // (on to begin with: a way its lines show, not a thing drawn, so alone it doesn't light the menu)

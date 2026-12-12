@@ -104,7 +104,10 @@ svg { display: block; width: 420mm; height: 594mm; }
   const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), local = location.protocol === 'file:';
   const bar = $('bar'), desk = $('desk'), svg = $('poster'), note = $('note');
   const say = text => { note.textContent = text; note.hidden = !text; };
-  if (local) $('back').href = '../planets/index.html'; // (from a file, a folder's page has to be named)
+  // the way back: to the edition whose Poster button opened it (&edition=), the Planet Calendar by default
+  const EDITIONS = { planets: 'Planet Calendar', moon: 'Moon Calendar', 'milky-way': 'Milky Way Calendar' };
+  const edition = EDITIONS[Q.get('edition')] ? Q.get('edition') : 'planets', title = EDITIONS[edition];
+  Object.assign($('back'), { href: `../${edition}/${local ? 'index.html' : ''}`, textContent: title, title: `Back to the ${title}, the interactive chart` }); // (from a file, a folder's page has to be named)
   const fit = () => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`);
   addEventListener('resize', fit); fit();
 
@@ -131,13 +134,13 @@ svg { display: block; width: 420mm; height: 594mm; }
   if (!style.value) style.value = 'claude-original';
   style.addEventListener('change', () => { if (style.value === 'claude-original') Q.delete('style'); else Q.set('style', style.value); redraw(); });
 
-  // the files' names, as render.js names them: planets-dublin-2027, -24h for noon to noon, -24h-midnight, -daytime, then
-  // the style
+  // the files' names, as render.js names them: planets-dublin-2027 (moon- or milky-way- from those editions), -24h for
+  // noon to noon, -24h-midnight, -daytime, then the style
   const slug = () => {
     const h = hours.value, s = style.value;
-    return `planets-${name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${from && to ? `${from}-to-${to}` : year}${h === 'day' ? '-24h' : h === 'midnight' ? '-24h-midnight' : h === 'daytime' ? '-daytime' : ''}${s !== 'claude-original' ? `-${s}` : ''}`;
+    return `${edition}-${name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${from && to ? `${from}-to-${to}` : year}${h === 'day' ? '-24h' : h === 'midnight' ? '-24h-midnight' : h === 'daytime' ? '-daytime' : ''}${s !== 'claude-original' ? `-${s}` : ''}`;
   };
-  document.title = `Planet Calendar poster · ${name.value} · ${nights.selectedOptions[0].text} · ${style.selectedOptions[0].text}`;
+  document.title = `${title} poster · ${name.value} · ${nights.selectedOptions[0].text} · ${style.selectedOptions[0].text}`;
 
   // ---------- drawing it: poster.js takes a second or two, so the bar and the note show first ----------
   requestAnimationFrame(() => setTimeout(() => {
