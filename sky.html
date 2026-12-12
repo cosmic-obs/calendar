@@ -8,7 +8,7 @@
   document.addEventListener('gesturestart', e => e.preventDefault());
 </script>
 <meta name="theme-color" content="#03060b">
-<title>Planet Sky</title>
+<title>Sky view</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
@@ -115,6 +115,9 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .m { margin-left: 10px; font: 500 10.5px var(--font-data); white-space: nowrap; }
 .m.sel { margin-left: 15px; font-weight: 600; }
 .m.below { opacity: 0.55; }
+/* a Messier object's number: quieter than a planet's name, as its ring is */
+.m.mes { margin-left: 9px; color: rgba(223, 230, 240, 0.66); }
+.m.mes.sel { margin-left: 15px; color: var(--accent); }
 .star { margin-left: 7px; font: italic 400 11px var(--font-ui); color: rgba(223, 230, 240, 0.5); white-space: nowrap; }
 .cardinal { font: 600 13px var(--font-data); color: rgba(142, 155, 176, 0.75); }
 .hr { margin-left: 7px; font: 500 10px var(--font-data); color: rgba(223, 230, 240, 0.72); white-space: nowrap; }
@@ -168,7 +171,8 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   </div>
 </footer>
 
-<script src="planets.js"></script>
+<script src="planets.js?v=160b041e2f"></script>
+<script src="messier.js?v=db69e3f6d1"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -288,6 +292,12 @@ function nightBase(ms) {
 // rgb is the colour as written, for the point shader; color is the same for three.js's own materials
 const PLANETS = Planets.LIST.map(p => ({ id: p.id, css: p.color, rgb: [1, 3, 5].map(i => parseInt(p.color.slice(i, i + 2), 16) / 255), color: new THREE.Color(p.color) }));
 const fmtMag = m => `${m < 0 ? '−' : ''}${Math.abs(m).toFixed(1)}`;
+// the Messier objects (messier.js) the calendar draws, as white rings: &m= lists their numbers (or says all; empty for
+// none). On its own, the page shows all 110.
+const MQ = Q.get('m'), M_ON = MQ == null || MQ === 'all' ? null : new Set(MQ.split(',').filter(Boolean));
+const MESSIER = Messier.LIST.filter(m => !M_ON || M_ON.has(m.id.slice(1))).map(m => ({ ...m, cat: m, messier: true, css: '#ffffff', color: new THREE.Color('#ffffff') }));
+// where a picked object is: a planet from planets.js, a Messier object fixed (moved to today's equinox, below)
+const radecOf = (o, jd) => { if (o.messier) return [o.ra, o.dec]; const p = Planets.at(o.id, jd); return [p.ra, p.dec]; };
 // bright stars for lining the view up with the real sky: name, RA (h), Dec (deg), magnitude
 const STARS = [
   ['Sirius', 6.7525, -16.716, -1.46], ['Arcturus', 14.2610, 19.183, -0.05], ['Vega', 18.6156, 38.784, 0.03], ['Capella', 5.2782, 45.998, 0.08],
@@ -332,7 +342,7 @@ const FIGURES = [
 ];
 {
   const years = (jdOf(Date.now()) - 2451545) / 365.25;
-  for (const o of STARS) [o.ra, o.dec] = precess(o.ra, o.dec, years);
+  for (const o of [...STARS, ...MESSIER]) [o.ra, o.dec] = precess(o.ra, o.dec, years);
 }
 
 // ---------- scene ----------
@@ -415,7 +425,7 @@ function paintSky(sunAlt) {
   [skyU.uZenith, skyU.uHorizon, skyU.uGround].forEach((u, k) => u.value.lerpColors(cA.set(a[k + 1]), cB.set(b[k + 1]), t));
 }
 
-// fixed-pixel-size points: soft dots for stars and planets, a ring round the picked planet
+// fixed-pixel-size points: soft dots for stars and planets, rings for the Messier objects and round the picked object
 function pointCloud(n) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -476,6 +486,15 @@ PLANETS.forEach((o, i) => {
   o.lbl = label(o.id, 'm');
   o.lbl.element.style.color = o.css;
   scene.add(o.lbl);
+});
+const messier = pointCloud(Math.max(1, MESSIER.length));
+scene.add(messier);
+MESSIER.forEach((o, i) => {
+  o.i = i;
+  o.pos = new THREE.Vector3();
+  o.lbl = label(o.id, 'm mes');
+  scene.add(o.lbl);
+  messier.geometry.attributes.aRing.array[i] = 1;
 });
 const selRing = pointCloud(1);
 selRing.geometry.attributes.aSize.array[0] = 26;
@@ -589,7 +608,7 @@ function buildPath() {
     const n = Math.round(state.nightMin / 5);
     for (let i = 0; i <= n; i++) {
       const ms = state.noon + i * 3e5, jd = jdOf(ms);
-      const p = Planets.at(o.id, jd), [alt, az] = altAz(p.ra, p.dec, lstAt(jd));
+      const [ra, dec] = radecOf(o, jd), [alt, az] = altAz(ra, dec, lstAt(jd));
       samples.push({ i, ms, alt, az, sun: sunAltAt(jd), p: P(alt, az, R * 0.995) });
     }
     for (const thr of [-18, -12, -6]) {
@@ -720,6 +739,21 @@ function updateSky() {
     o.lbl.element.classList.toggle('sel', o === state.sel);
   }
   pa.position.needsUpdate = pa.aSize.needsUpdate = pa.aColor.needsUpdate = true;
+  // the Messier objects: rings, clearer as the sky darkens; under the ground faint (as the old Messier Calendar's sky)
+  const ma = messier.geometry.attributes;
+  for (const o of MESSIER) {
+    const [alt, az] = altAz(o.ra, o.dec, lst), up = alt > 0;
+    o.alt = alt;
+    o.az = az;
+    P(alt, az, R, o.pos);
+    ma.position.setXYZ(o.i, o.pos.x, o.pos.y, o.pos.z);
+    ma.aSize.setX(o.i, 15);
+    ma.aColor.setXYZW(o.i, 0.9, 0.93, 0.97, up ? 0.3 + 0.6 * d : 0.2 + 0.15 * d);
+    o.lbl.position.copy(o.pos);
+    o.lbl.element.classList.toggle('below', !up);
+    o.lbl.element.classList.toggle('sel', o === state.sel);
+  }
+  ma.position.needsUpdate = ma.aSize.needsUpdate = ma.aColor.needsUpdate = true;
   const ring = selRing.geometry.attributes, so = state.sel;
   if (so) ring.position.setXYZ(0, so.pos.x, so.pos.y, so.pos.z);
   ring.aColor.setXYZW(0, 0.373, 0.816, 0.863, !so ? 0 : so.alt > 0 ? 1 : 0.7);
@@ -767,7 +801,8 @@ function updateCard() {
   if (!o) return;
   const t = hhmm(instant()), b = state.best;
   $('card-id').textContent = o.id;
-  $('card-name').textContent = `mag ≈${fmtMag(o.mag)} · ${Math.round(Math.abs(o.elong))}° ${o.elong > 0 ? 'east' : 'west'} of the Sun`;
+  $('card-name').textContent = o.messier ? `${o.name || o.what} · ${o.name ? `${o.what} · ` : ''}mag ${o.mag.toFixed(1)}`
+    : `mag ≈${fmtMag(o.mag)} · ${Math.round(Math.abs(o.elong))}° ${o.elong > 0 ? 'east' : 'west'} of the Sun`;
   $('card-now').textContent = o.alt > 0 ? `${Math.round(o.alt)}° up in the ${compass(o.az)} at ${t}` : `Below the horizon at ${t}`;
   $('card-best').textContent = b
     ? `Best this night: ${Math.round(b.alt)}° in the ${compass(b.az)} at ${hhmm(b.ms)}${{ '-18': ', in full darkness', '-12': ', in twilight (no full darkness)', '-6': ', in bright twilight' }[b.thr]}.`
@@ -946,7 +981,7 @@ const proj = new THREE.Vector3();
 function tap(x, y) {
   const b = canvas.getBoundingClientRect();
   let best = null, bd = 32;
-  for (const o of PLANETS) {
+  for (const o of [...PLANETS, ...MESSIER]) {
     proj.copy(o.pos).project(camera);
     if (proj.z > 1) continue;
     const dd = Math.hypot((proj.x + 1) / 2 * b.width - (x - b.left), (1 - proj.y) / 2 * b.height - (y - b.top));
@@ -1030,8 +1065,9 @@ function toast(msg) {
   toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
 }
 const hint = $('hint');
-hint.textContent = touch ? 'Hold your phone up to the sky. With the compass off, drag to look around. Tap a planet for its path tonight.'
-  : 'Drag to look around · scroll to zoom · click a planet for its path tonight';
+const what = MESSIER.length ? 'a planet or a Messier object' : 'a planet'; // (the Messier objects, if the calendar drew any)
+hint.textContent = touch ? `Hold your phone up to the sky. With the compass off, drag to look around. Tap ${what} for its path tonight.`
+  : `Drag to look around · scroll to zoom · click ${what} for its path tonight`;
 function hideHint() { hint.style.opacity = '0'; }
 setTimeout(hideHint, 9000);
 
@@ -1090,7 +1126,7 @@ if (Number.isFinite(+Q.get('az')) && Q.has('az')) view.az = mod(+Q.get('az'), 36
 if (Number.isFinite(+Q.get('alt')) && Q.has('alt')) view.alt = clamp(+Q.get('alt'), -10, 85);
 applyView();
 if (+Q.get('t') > 0) goTo(+Q.get('t')); else goLive();
-if (Q.get('obj')) { const o = PLANETS.find(p => p.id === Q.get('obj')); if (o) select(o); }
+if (Q.get('obj')) { const o = [...PLANETS, ...MESSIER].find(p => p.id === Q.get('obj')); if (o) select(o); }
 setInterval(() => { if (state.live) goLive(); }, 15000);
 requestAnimationFrame(frame);
 </script>

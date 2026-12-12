@@ -75,10 +75,13 @@ body.morphing .nowmark { opacity: 0; }
 .menu .item { display: grid; grid-template-columns: 16px 1fr; gap: 1px 10px; align-items: center; width: 100%; box-sizing: border-box; padding: 7px 9px; text-align: left; background: none; border: 0; border-radius: 8px; cursor: pointer; }
 .menu .item:hover:not(:disabled), .menu .item:focus-visible { background: rgba(255, 255, 255, 0.07); }
 .menu .item:disabled { cursor: default; }
+/* an item opening a dialog (the Messier objects, one by one): a list, not a tick box */
+.menu .item.open .box { border: 0; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Cpath d='M1 3h2M5 3h8M1 7h2M5 7h8M1 11h2M5 11h8' stroke='%235fd0dc' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center no-repeat; }
 .menu .item:disabled b, .menu .item:disabled .box { opacity: 0.4; }
 .menu .box { width: 15px; height: 15px; box-sizing: border-box; border: 1.5px solid var(--c, var(--soft)); border-radius: 4px; }
 .menu [aria-checked="true"] .box { border-color: var(--c, var(--accent)); background: var(--c, var(--accent)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='%23070d1a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center no-repeat; }
 .menu [role="menuitemradio"] .box { border-radius: 50%; }
+.menu [aria-checked="mixed"] .box { border-color: var(--c, var(--accent)); background: linear-gradient(var(--c, var(--accent)), var(--c, var(--accent))) center / 8px 2px no-repeat; }
 .menu [role="menuitemradio"][aria-checked="true"] .box { background: radial-gradient(circle, var(--bg) 0 2.6px, var(--accent) 3.2px); }
 .menu .item b { font: 500 13px var(--font-ui); }
 .menu .item .tag { float: right; margin-left: 10px; color: var(--soft); font: 400 11.5px var(--font-data); font-variant-numeric: tabular-nums; } /* what its button will say */
@@ -183,6 +186,9 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 .key i.moon { background: linear-gradient(90deg, var(--sky-0), rgba(214, 224, 240, 0.6)), var(--sky-0); }
 .key i.shade { background: linear-gradient(90deg, transparent 58%, rgba(240, 160, 100, 0.95) 58%, rgba(240, 160, 100, 0.95) 64%, transparent 64%), linear-gradient(90deg, var(--sky-0), rgba(240, 160, 100, 0.6)), var(--sky-0); }
 .key i.pick { height: 0; border: 0; border-radius: 0; border-top: 2px solid rgb(95, 208, 220); }
+.key i.mes1 { height: 0; border: 0; border-radius: 0; border-top: 2.5px solid #fff; }
+.key i.mes2 { height: 0; border: 0; border-radius: 0; border-top: 1px solid rgba(255, 255, 255, 0.4); }
+.key i.mes3 { height: 0; border: 0; border-radius: 0; border-top: 1px dashed rgba(255, 255, 255, 0.4); }
 .key i.season { height: 0; border: 0; border-radius: 0; border-top: 1.5px dashed rgba(147, 160, 181, 0.9); }
 .key i.dst { width: 3px; height: 14px; border: 0; border-radius: 1px; background: #c3a6f0; margin-inline: 11px 12px; }
 .key i.sun { border-radius: 0; background: linear-gradient(90deg, #f2b290, #e8b2a2 3%, #d0b4c6 6%, #b2bede 10%, #a2c5e5 15%, #d2e3f3 50%, #fff 90%); }
@@ -221,6 +227,52 @@ input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
 }
 .dialog .panel-top { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dialog .panel-top.dragging { cursor: grabbing; }
+/* the Messier objects, one by one: a fixed height, so the search box stays put while the list changes */
+.panel.objs {
+  width: min(600px, calc(100% - 56px));
+  height: min(640px, calc(100% - var(--bar-h, 52px) - 24px));
+  display: flex; flex-direction: column; overflow: hidden; padding-bottom: 8px;
+}
+.objs h2 { margin: 0; font: 600 16px var(--font-ui); }
+#objs-count { color: var(--soft); font: 400 12px var(--font-data); }
+.objs-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+.objs-bar input {
+  flex: 1 1 200px; min-width: 0; padding: 8px 13px; border-radius: 999px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04); color: var(--ink); font: 400 14px var(--font-ui);
+}
+.objs .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.objs-acts { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.objs-acts .sub { margin: 0 0 0 4px !important; font-size: 12px; }
+.objs-list { flex: 1; overflow: auto; min-height: 0; margin: 0 -8px; padding: 0 8px; overscroll-behavior: contain; }
+.objs-list section + section { margin-top: 6px; }
+.objs .grp {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 0 6px;
+  background: #16223a; border: 1px solid rgba(147, 160, 181, 0.3); border-radius: 8px;
+}
+.objs .fold {
+  flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 9px 2px; background: none; border: 0; cursor: pointer;
+  text-align: left; font: 600 12px var(--font-data); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink);
+}
+.objs .fold::before { content: ""; flex: none; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid var(--soft); transition: transform 0.15s; }
+.objs .closed .fold::before { transform: rotate(-90deg); }
+.objs .fold .n { margin-left: auto; font-weight: 400; letter-spacing: 0; color: var(--soft); }
+.objs .closed .grid { display: none; }
+.objs .grid { display: grid; padding-top: 2px; }
+.obj { display: grid; grid-template-columns: auto 3.4em minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; padding: 6px; border-radius: 8px; cursor: pointer; }
+.obj:hover { background: rgba(255, 255, 255, 0.05); }
+.obj input { align-self: center; }
+.obj b { font: 600 13px var(--font-data); }
+.obj .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.obj .nm.plain { color: var(--soft); }
+.obj small { text-align: right; color: var(--soft); font: 400 11px var(--font-data); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obj:has(input:not(:checked)) b, .obj:has(input:not(:checked)) .nm { color: var(--soft); }
+.obj.never { opacity: 0.45; cursor: default; }
+@media (max-width: 520px) {
+  .obj { grid-template-columns: auto 3.4em minmax(0, 1fr); }
+  .obj input { grid-row: span 2; }
+  .obj small { grid-column: 2 / 4; text-align: left; }
+}
+.objs-empty { color: var(--soft); padding: 12px 6px; }
 /* the dome: the whole sky at the moment under the pointer, in a window of its own, dragged from anywhere on it */
 .panel.dialog.dome { --dome: min(280px, 64vw, calc(100vh - 230px)); width: calc(var(--dome) + 20px); box-sizing: border-box; padding: 8px 10px 9px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dome.dragging, .dome.dragging .panel-top { cursor: grabbing; }

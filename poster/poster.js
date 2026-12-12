@@ -2,16 +2,17 @@
 // every line running on through the daylight to show what's overhead: noon to noon with &hours=day, midnight to
 // midnight with &hours=midnight). Each planet has
 // three lines (highest, rising, setting), as in the web chart, and so do the Moon and the centre of the Milky Way (and
-// its anticentre and poles); a band marks when the plane of the Milky Way stands upright through the zenith. Units are
+// its anticentre and poles); a band marks when the plane of the Milky Way stands upright through the zenith; and each
+// Messier object picked in the calendar has its highest line, white, named by its number. Units are
 // millimetres on an A2 sheet. The pure astronomy (the Sun, the Moon, the seasons) is astro.js, shared with the web chart;
 // the rest (the rows, the twilight, the lines) is worked out as the web chart does, here for the sheet.
 (async () => {
 const Q = new URLSearchParams(location.search);
 const PLACE = { name: Q.get('name') || 'Dublin', lat: +(Q.get('lat') ?? 53.35), lon: +(Q.get('lon') ?? -6.26), zone: Q.get('zone') || 'Europe/Dublin' };
 const YEAR = +(Q.get('year') || 2027);
-// the calendar's edition it came from (&edition=moon, milky-way or planets, as its Poster button sends it), for the
-// address printed on it
-const EDITION = ['moon', 'milky-way'].includes(Q.get('edition')) ? Q.get('edition') : 'planets';
+// the calendar's edition it came from (&edition=moon, milky-way, messier or planets, as its Poster button sends it),
+// for the address printed on it
+const EDITION = ['moon', 'milky-way', 'messier'].includes(Q.get('edition')) ? Q.get('edition') : 'planets';
 // the nights shown: the year, or from one date up to (not including) another, as &from=2026-06-21&to=2027-06-21
 const isoDay = v => { const [y, m, d] = v.split('-').map(Number); return Date.UTC(y, m - 1, d); };
 
@@ -55,7 +56,7 @@ const STYLES = {
     points: { anti: ['#ddd0ee', 'Pale violet'], pole: ['#a49ad8', 'Blue-violet'] },
     gc: '#bfa6e0', mw: '200, 182, 232', moon: '#f4ead2', moonDay: 'rgba(95, 68, 42, 0.45)', moonEdge: 'rgba(30, 20, 12, 0.55)',
     nameHalo: 'rgba(34, 23, 14, 0.78)', darkHalo: 'rgba(34, 23, 14, 0.85)', frame: 'rgba(43, 27, 15, 0.8)',
-    lit: '#f7efdc', words: { moon: 'Pale', gc: 'Violet', day: 'Brown', summer: 'red' },
+    lit: '#f7efdc', words: { moon: 'Pale', gc: 'Violet', day: 'Brown', summer: 'red', messier: 'Pale' },
     finish: () => agedPaper(),
   },
   // an 8-bit game: a black screen, pixel type, the sky dithered in a sunset's stripes, lines drawn in pixels
@@ -77,7 +78,7 @@ const STYLES = {
     gc: '#b86cff', mw: '184, 108, 255', moon: '#eaf2ff', moonDay: 'rgba(146, 141, 194, 0.55)', moonEdge: 'rgba(0, 0, 0, 0.6)',
     nameHalo: 'rgba(0, 0, 0, 0.88)', darkHalo: 'rgba(0, 0, 0, 0.9)', frame: '#928dc2',
     lit: '#f1f0ff', unlit: '#3b3766', words: { moon: 'White', gc: 'Violet', day: 'Dim', summer: 'cyan' },
-    heads: ['THE SKY', 'PLANETS', 'THE MOON', 'MILKY WAY'],
+    heads: ['THE SKY', 'PLANETS', 'THE MOON', 'MILKY WAY', 'MESSIER'],
     finish: () => arcadeScreen(),
   },
   // a flight-plan chart: a cockpit typeface, grey sky on drafting paper ruled in non-photo blue, 24-hour times,
@@ -100,7 +101,7 @@ const STYLES = {
     gc: '#b07cff', mw: '176, 124, 255', moon: '#e8ecf0', moonDay: 'rgba(90, 95, 102, 0.5)', moonEdge: 'rgba(0, 0, 0, 0.55)',
     nameHalo: 'rgba(10, 11, 13, 0.78)', darkHalo: 'rgba(10, 11, 13, 0.85)', frame: '#111316',
     lit: '#fff', words: { moon: 'White', gc: 'Violet', day: 'Grey', summer: 'orange' },
-    heads: ['01  Sky', '02  Planets', '03  Moon', '04  Milky Way'],
+    heads: ['01  Sky', '02  Planets', '03  Moon', '04  Milky Way', '05  Messier'],
     finish: () => registration(),
   },
   // a risograph print: soft black ink, the twilight in halftone dots, fluorescent inks, and the grain of the drum
@@ -144,7 +145,7 @@ const STYLES = {
     points: { anti: ['#ffc4b8', 'Pale red'], pole: ['#d0503e', 'Dark red'] },
     gc: '#ff9484', mw: '255, 110, 90', moon: '#ff9f8a', moonDay: 'rgba(255, 90, 70, 0.32)', moonEdge: 'rgba(0, 0, 0, 0.6)',
     nameHalo: 'rgba(0, 0, 0, 0.85)', darkHalo: 'rgba(0, 0, 0, 0.88)', frame: 'rgba(255, 90, 69, 0.6)',
-    lit: '#ffb8a4', unlit: '#000', words: { moon: 'Pale', gc: 'Light red', day: 'Dim', summer: 'orange', sun: 'Orange' },
+    lit: '#ffb8a4', unlit: '#000', words: { moon: 'Pale', gc: 'Light red', day: 'Dim', summer: 'orange', sun: 'Orange', messier: 'Pale' },
     footnote: 'Printed in red alone, so it can be read by red torchlight without spoiling eyes adapted to the dark.',
   },
   // black ink alone: greys from charcoal night to white day, a geometric sans, and the planets told apart by their
@@ -196,7 +197,8 @@ const STYLES = {
     points: { anti: ['#999', 'Light grey'], pole: ['#5c5c5c', 'Dark grey'] },
     gc: '#777', mw: '130, 130, 130', moon: '#8a8a8a', moonDay: 'rgba(120, 120, 120, 0.55)', moonDayAll: 'rgba(110, 110, 110, 0.8)', moonEdge: 'rgba(0, 0, 0, 0)',
     nameHalo: 'rgba(255, 255, 255, 0.92)', darkHalo: 'rgba(255, 255, 255, 0.92)', frame: 'rgba(0, 0, 0, 0.45)',
-    lit: '#fff', unlit: '#aaa', words: { moon: 'Grey', gc: 'Mid grey', day: 'Pale grey', summer: 'grey', full: 'Grey', sun: 'Dark grey' },
+    lit: '#fff', unlit: '#aaa', words: { moon: 'Grey', gc: 'Mid grey', day: 'Pale grey', summer: 'grey', full: 'Grey', sun: 'Dark grey', messier: 'Dark grey' },
+    messier: '#3a3a3a', // (the Messier objects' lines: on this paper-white night, dark, not the light the other styles use)
     key: { edge: 'rgba(0, 0, 0, 0.35)', chip: '#fff' },
     sunShade: false, sunStops: [[0, [255, 255, 255]], [90, [255, 255, 255]]], sunInk: ['rgba(0, 0, 0, 0.3)', 'rgba(0, 0, 0, 0.55)', '#444'], sunKey: 'Daylight: a contour every 10° of the Sun’s height',
     footnote: 'Toner-saver: outlines and the lightest greys, for proofing on a black-and-white laser printer.',
@@ -208,12 +210,12 @@ const GALAXY_STYLE = TH.roles.name.style === 'italic' ? 'normal' : 'italic';
 // what's drawn: as the calendar had it when its Poster button opened this (&show=, the options that were on, by the
 // chart's names: atmosphere, gridHours, gridDates, seasons, summerTime, labels, sun.shade, sun.contours, moon.high,
 // moon.rise, moon.phases, moon.light, mars.high, mars.rise …, mw-centre.high, mw-centre.rise, mw-anticentre.high …,
-// mw-npole.high …, mw-spole.high …, mw-plane.upright, mw-plane.discs, sun.high and sun.rise), or without it the whole
-// design (all of them but the anticentre, the poles and the Sun's rising and setting, except the highest line of the
-// pole on the place's side, where the Milky Way lies lowest). The chart's other options (the bodies' shading and
-// contours, the picked night and now) have nothing here to draw.
+// mw-npole.high …, mw-spole.high …, mw-plane.upright, mw-plane.discs, sun.high, sun.rise and messier.m1 …), or
+// without it the whole design (all of them but the anticentre, the poles, the Sun's rising and setting and the Messier
+// objects, except the highest line of the pole on the place's side, where the Milky Way lies lowest). The chart's other
+// options (the bodies' shading and contours, the picked night and now) have nothing here to draw.
 const SHOWN = Q.has('show') ? new Set(Q.get('show').split(',')) : null;
-const shown = k => (SHOWN ? SHOWN.has(k) : k === (PLACE.lat >= 0 ? 'mw-npole.high' : 'mw-spole.high') || !/^mw-(anticentre|npole|spole)\.|^sun\.rise$/.test(k));
+const shown = k => (SHOWN ? SHOWN.has(k) : k === (PLACE.lat >= 0 ? 'mw-npole.high' : 'mw-spole.high') || !/^mw-(anticentre|npole|spole)\.|^sun\.rise$|^messier\./.test(k));
 const ATMOS = shown('atmosphere'), LABELS = shown('labels'), SUMMER_ON = shown('summerTime'), PHASES = shown('moon.phases'), MOONLIGHT = shown('moon.light');
 // a body's lines as chosen: its highest (the chart's .high), and its rising and setting (.rise)
 const keepLines = (o, id) => { if (!shown(`${id}.high`)) o.lines.transit = []; if (!shown(`${id}.rise`)) o.lines.rise = o.lines.set = []; return o; };
@@ -465,6 +467,17 @@ const UPRIGHT = [1, -1].map(dir => {
   return { runs, ends: ends.join('–'), text: `Milky Way upright ${ends.join('–')}` };
 });
 if (!shown('mw-plane.upright')) for (const u of UPRIGHT) u.runs = [];
+// The Messier objects (messier.js) on in the calendar's Messier menu: each its highest line, as on the calendar, in the
+// style's light (white on the night), brighter and heavier the higher it gets here, dashed if it's never 20° up; named
+// by its number. Those that never rise here have no line.
+const MESSIER = Messier.LIST.filter(m => shown(`messier.${m.id.toLowerCase()}`)).map(m => {
+  const o = Object.assign(fixed(m.ra, m.dec), { id: m.id, cat: m, messier: true, color: TH.messier || TH.lit });
+  const k = clamp(o.highest / 90, 0, 1);
+  o.alpha = 0.2 + 0.8 * k; o.weight = (0.45 + 1.4 * k) / 1.9; o.dash = o.highest < 20;
+  o.lines = { transit: runsOf(o.transit, drawnAt), rise: [], set: [] };
+  return o;
+}).sort((a, b) => a.highest - b.highest); // (low first, so the high ones lie on top)
+const MESSIER_DRAWN = MESSIER.filter(o => o.lines.transit.length);
 
 // ---------- the sheet ----------
 const svg = document.getElementById('poster'), NS = 'http://www.w3.org/2000/svg';
@@ -1066,8 +1079,8 @@ if (ATMOS && shown('gridHours')) {
 // every line on the chart as short segments in a grid, so a name can be kept off the lines that would cross it; the
 // soft Milky Way band counts with its width
 const OBST = new Map(), CELL = 8;
-function obstacle(x1, y1, x2, y2, id, pad = 0) {
-  const sg = { x1, y1, x2, y2, id, pad };
+function obstacle(x1, y1, x2, y2, id, pad = 0, mes = false) {
+  const sg = { x1, y1, x2, y2, id, pad, mes };
   for (let cx = Math.floor((Math.min(x1, x2) - pad) / CELL); cx <= Math.floor((Math.max(x1, x2) + pad) / CELL); cx++)
     for (let cy = Math.floor((Math.min(y1, y2) - pad) / CELL); cy <= Math.floor((Math.max(y1, y2) + pad) / CELL); cy++) {
       const k = cx * 1000 + cy;
@@ -1075,25 +1088,28 @@ function obstacle(x1, y1, x2, y2, id, pad = 0) {
       OBST.get(k).push(sg);
     }
 }
-const runObstacles = (runs, id, pad) => runs.forEach((r, k) => { const tr = track(r); for (let i = 1; i < tr.pts.length; i++) obstacle(...tr.pts[i - 1], ...tr.pts[i], `${id}:${k}`, pad); });
+const runObstacles = (runs, id, pad, mes) => runs.forEach((r, k) => { const tr = track(r); for (let i = 1; i < tr.pts.length; i++) obstacle(...tr.pts[i - 1], ...tr.pts[i], `${id}:${k}`, pad, mes); });
 for (const o of PLANETS) for (const kind of KINDS) runObstacles(o.lines[kind], `${o.id}:${kind}`, 0);
 for (const kind of KINDS) runObstacles(SUNL.lines[kind], `Sun:${kind}`, kind === 'transit' ? 0.5 : 0);
 for (const kind of KINDS) runObstacles(GC.lines[kind], `gc:${kind}`, 0);
 runObstacles(MOON.lines.transit, 'moon:transit', 0.2); // not its sparse chevrons: those under a name are left out
 UPRIGHT.forEach((u, j) => runObstacles(u.runs, `upright${j}:transit`, 1.2));
 for (const o of POINTS) for (const kind of KINDS) runObstacles(o.lines[kind], `${o.key}:${kind}`, 0);
+// (the Messier lines keep only the Messier names off them: a hundred lines would leave the others no room)
+for (const o of MESSIER_DRAWN) runObstacles(o.lines.transit, `${o.id}:transit`, 0, true);
 const distSeg = (px, py, sg) => {
   const vx = sg.x2 - sg.x1, vy = sg.y2 - sg.y1, u = clamp(((px - sg.x1) * vx + (py - sg.y1) * vy) / (vx * vx + vy * vy || 1), 0, 1);
   return Math.hypot(sg.x1 + u * vx - px, sg.y1 + u * vy - py);
 };
-// does any line but the name's own come within reach of the stretch it would sit on?
-function crossed(seg, own, reach = 1.5) {
+// does any line but the name's own come within reach of the stretch it would sit on? (a Messier line only for a Messier
+// object's name)
+function crossed(seg, own, reach = 1.5, mes = false) {
   for (let i = 1; i < seg.length; i++) {
     const [ax, ay] = seg[i - 1], [bx, by] = seg[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.7));
     for (let j = 0; j <= n; j++) {
       const px = ax + (bx - ax) * j / n, py = ay + (by - ay) * j / n, gx = Math.floor(px / CELL), gy = Math.floor(py / CELL);
       for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cy = gy - 1; cy <= gy + 1; cy++)
-        for (const sg of OBST.get(cx * 1000 + cy) || []) if (sg.id !== own && distSeg(px, py, sg) < reach + sg.pad) return true;
+        for (const sg of OBST.get(cx * 1000 + cy) || []) if (sg.id !== own && (mes || !sg.mes) && distSeg(px, py, sg) < reach + sg.pad) return true;
     }
   }
   return false;
@@ -1122,7 +1138,7 @@ function nameGaps(o, kind, base, id, shorter = []) {
           if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > 0.35) continue;
           const xs = seg.map(p => p[0]), ys = seg.map(p => p[1]), m = 1.2;
           const b = { x: Math.min(...xs) - m, y: Math.min(...ys) - m, w: Math.max(...xs) - Math.min(...xs) + 2 * m, h: Math.max(...ys) - Math.min(...ys) + 2 * m };
-          if (!free(b) || crossed(seg, `${id}:${kind}:${ri}`)) continue;
+          if (!free(b) || crossed(seg, `${id}:${kind}:${ri}`, 1.5, !!o.messier)) continue;
           placed.push(b); gaps.push([sc - half, sc + half]); names.push({ o, seg, text });
           done = true;
           break;
@@ -1159,6 +1175,8 @@ const POINT_GAPS = POINTS.map(o => Object.fromEntries(KINDS.map(k => [k, nameGap
 // the upright Milky Way, named with where it meets the horizon, on the fine line down the middle of its band, as the
 // calendar names it
 const UP_GAPS = UPRIGHT.map((u, j) => nameGaps({ color: `rgb(${TH.mw})`, galaxy: true, lines: { transit: u.runs } }, 'transit', `Milky Way upright ${u.ends}`, `upright${j}`, [`Milky Way ${u.ends}`, u.ends]));
+// the Messier objects named by number once everything else is, the highest first
+const MES_GAPS = new Map([...MESSIER_DRAWN].reverse().map(o => [o, nameGaps(o, 'transit', o.id, o.id)]));
 dayNight((col, parent) => UPRIGHT.forEach((u, j) => el('path', { d: polyline(u.runs, UP_GAPS[j]), stroke: col(`rgba(${TH.mw}, 0.85)`), 'stroke-width': TH.pixel ? 0.3 : 0.22, fill: 'none', 'stroke-linecap': CAP }, parent)), chart);
 // the lines, layered as on the calendar: the Sun's rising and setting, the Milky Way's centre and points, the planets
 // (the faint two a little fainter); the Sun's noon over them, but for Mercury's and Venus's rows when they're nearer
@@ -1199,6 +1217,11 @@ function sunNoon() {
 named(SUNL, SUN_GAPS, 0.5, 0.32, 0.92);
 named(GC, GC_GAPS, GC.lw, GC.cw, 1);
 POINTS.forEach((o, i) => named(o, POINT_GAPS[i], o.lw, o.cw, 1));
+// the Messier objects', under the planets' as on the calendar (in pixels, a dashed line every other row)
+if (MESSIER_DRAWN.length) dayNight((col, p) => {
+  const g = el('g', { fill: 'none', 'stroke-linecap': CAP, 'stroke-linejoin': 'round' }, p);
+  for (const o of MESSIER_DRAWN) el('path', { d: polyline(o.lines.transit, MES_GAPS.get(o), TH.pixel && o.dash ? 2 : 1), stroke: col(o.color), 'stroke-width': f2(LW(0.5 * o.weight)), opacity: f2(o.alpha), 'stroke-dasharray': o.dash && !TH.pixel ? '1.3 0.9' : null }, g);
+}, chart);
 PLANETS.forEach((o, i) => named(o, GAPS[i], 0.5, 0.32, o.faint ? 0.8 : 0.95, SUN_NOON ? 'far' : null));
 if (SUN_NOON) {
   sunNoon();
@@ -1218,7 +1241,7 @@ names.forEach(({ o, seg, text }, i) => {
   el('path', { id: `name${i}`, d: pathOf(pts) }, defs);
   // right round the day, a name mostly in the daylight is in the deeper shade, haloed with the daylight
   const inDay = ALLDAY && ATMOS && pts.filter(([x, y]) => !atNight(clamp(Math.floor(1 + (y - PLOT.y) / ROW), 1, N), T0 + (x - PLOT.x) / PLOT.w * (T1 - T0))).length > pts.length / 2;
-  const t = el('text', { ...fontOf('name', NAME_FS, 1), ...(o.galaxy ? { 'font-style': GALAXY_STYLE } : {}), fill: inDay ? deepen(o.color) : o.color, dy: f2(NAME_FS * 0.35), opacity: o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) }, chart);
+  const t = el('text', { ...fontOf('name', NAME_FS, 1), ...(o.galaxy ? { 'font-style': GALAXY_STYLE } : {}), fill: inDay ? deepen(o.color) : o.color, dy: f2(NAME_FS * 0.35), opacity: o.messier ? f2(0.55 + 0.45 * o.alpha) : o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) }, chart);
   el('textPath', { href: `#name${i}`, startOffset: '50%', 'text-anchor': 'middle' }, t, text);
 });
 for (const o of SKY_DISCS) rowDisc(el('g'), o); // (under the chart, out of its clip)
@@ -1295,17 +1318,28 @@ const summer = SUMMER_ON && DST_SPANS.length ? `; in summer (the ${TH.words.summ
 
 // ---------- key ----------
 const key = el('g', { fill: INK });
-// Its columns: the sky, then the planets, the Moon and the Milky Way where anything of theirs is drawn, side by side
-// from the left; in each, a row for each thing drawn.
-const KY = 534, COLS = [18, 112, 212, 312], HEADS = TH.heads || ['The sky', 'The planets', 'The Moon', 'The Milky Way'], W = TH.words;
+// Its columns: the sky, then the planets, the Moon, the Milky Way and the Messier objects where anything of theirs is
+// drawn, side by side from the left; in each, a row for each thing drawn. Up to four columns have their places; five
+// are each as wide as their words, the words smaller if they must be to fit. So the rows are gathered first (with
+// their words, for the widths), and drawn once the columns are placed.
+const KY = 534, COLS = [18, 112, 212, 312], HEADS = TH.heads || ['The sky', 'The planets', 'The Moon', 'The Milky Way', 'Messier objects'], W = TH.words;
 const PLANETS_ON = PLANETS.filter(p => linesOn(p.id.toLowerCase())), planetsHas = k => PLANETS_ON.some(p => shown(`${p.id.toLowerCase()}.${k}`));
 const MOON_LINES = linesOn('moon'), GC_ON = linesOn('mw-centre'), UPRIGHT_ON = shown('mw-plane.upright');
 const MOONLIT = !!TH.moonlight && MOONLIGHT;
-const KEY_COLS = ['sky', 'planets', 'moon', 'mw'].filter(c => ({ sky: true, planets: PLANETS_ON.length > 0, moon: MOON_LINES || PHASES || MOONLIT, mw: GC_ON || POINTS.length || UPRIGHT_ON })[c]);
-const colX = c => COLS[KEY_COLS.indexOf(c)], colEnd = c => COLS[KEY_COLS.indexOf(c) + 1] ?? 412;
-const head = c => text(key, 'display', 3.3, 2, { x: colX(c), y: KY }, HEADS[['sky', 'planets', 'moon', 'mw'].indexOf(c)]);
+const KEY_ALL = ['sky', 'planets', 'moon', 'mw', 'messier'];
+const KEY_COLS = KEY_ALL.filter(c => ({ sky: true, planets: PLANETS_ON.length > 0, moon: MOON_LINES || PHASES || MOONLIT, mw: GC_ON || POINTS.length || UPRIGHT_ON, messier: MESSIER_DRAWN.length > 0 })[c]);
+const COLX = {}, KEY_DRAW = [], KEY_WORDS = Object.fromEntries(KEY_ALL.map(c => [c, []]));
+let KEY_FS = 2.75; // (the rows' words: smaller with five columns, if they must be)
+const colX = c => COLX[c], colEnd = c => COLX[KEY_COLS[KEY_COLS.indexOf(c) + 1]] ?? 412;
+const headOf = c => HEADS[KEY_ALL.indexOf(c)];
+const head = c => KEY_DRAW.push(() => text(key, 'display', 3.3, 2, { x: colX(c), y: KY }, headOf(c)));
 const rowsIn = {}, rowY = c => KY + 6 + (rowsIn[c] || 0) * 5.2;
-const row = (c, s, draw) => { const x = colX(c), y = rowY(c); rowsIn[c] = (rowsIn[c] || 0) + 1; draw(x, y); text(key, 'label', 2.75, 0, { x: x + 13, y: y + 0.05, 'dominant-baseline': 'central' }, s); };
+const row = (c, s, draw) => {
+  const y = rowY(c);
+  rowsIn[c] = (rowsIn[c] || 0) + 1;
+  KEY_WORDS[c].push(s);
+  KEY_DRAW.push(() => { const x = colX(c); draw(x, y); text(key, 'label', KEY_FS, 0, { x: x + 13, y: y + 0.05, 'dominant-baseline': 'central' }, s); });
+};
 const KEYC = TH.key || {};
 const swatch = (...fills) => (x, y) => fills.forEach(c => el('rect', { x, y: y - 1.6, width: 10, height: 3.2, fill: c, stroke: KEYC.edge || TH.frame, 'stroke-width': 0.15, 'stroke-opacity': KEYC.edge ? null : 0.6 }, key));
 // a twilight level as on the chart: the riso's in dots for the middle of its range of the sun's depth; the almagest's
@@ -1364,6 +1398,7 @@ if (KEY_COLS.includes('planets')) {
   if (planetsHas('high')) row('planets', `Solid line: highest in the sky (due ${LAT >= 0 ? 'south' : 'north'})`, onDark(lineIcon(KEYLINE, 'line')));
   if (planetsHas('rise')) row('planets', `Up ${TH.pixel ? 'arrows' : 'chevrons'}: rises${LABELS ? ' (named “Rise”)' : ''}`, onDark(lineIcon(KEYLINE, 'up')));
   if (planetsHas('rise')) row('planets', `Down ${TH.pixel ? 'arrows' : 'chevrons'}: sets${LABELS ? ' (named “Set”)' : ''}`, onDark(lineIcon(KEYLINE, 'down')));
+  KEY_DRAW.push(() => { // (the planets' names in chips, wrapped to the column once it's placed)
   const right = colEnd('planets') - 4;
   let x = colX('planets'), y = rowY('planets');
   for (const p of PLANETS_ON) {
@@ -1386,6 +1421,7 @@ if (KEY_COLS.includes('planets')) {
       x += w + 1.2;
     }
   }
+  });
 }
 if (KEY_COLS.includes('moon')) {
 head('moon');
@@ -1425,6 +1461,33 @@ if (SKY_DISCS.length) {
 }
 if ((rowsIn.mw || 0) < 7) row('mw', 'Best seen on moonless nights in full darkness', () => {});
 }
+if (KEY_COLS.includes('messier')) {
+  head('messier');
+  // what's drawn: all of the catalogue, whole kinds of it, or some; and how many of those never rise here
+  const ink = TH.messier || TH.lit, kinds = Messier.KINDS.map(([k, name]) => [name, Messier.LIST.filter(m => m.kind === k).length, MESSIER.filter(o => o.cat.kind === k).length]);
+  const KIND_WORD = { Other: 'the other three' }, list = a => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]);
+  const which = MESSIER.length === Messier.LIST.length ? `All ${MESSIER.length} in Messier’s catalogue`
+    : kinds.every(([, all, n]) => !n || n === all) ? `Messier’s ${list(kinds.filter(([, , n]) => n).map(([name]) => KIND_WORD[name] || name.toLowerCase()))}`
+      : `${MESSIER.length} of Messier’s ${Messier.LIST.length} objects`;
+  const never = MESSIER.length - MESSIER_DRAWN.length;
+  const dash = (x, y) => el('path', { d: TH.pixel ? `M${x} ${y}h1.6m1.6 0h1.6m1.6 0h1.6m1.6 0h0.4` : `M${x} ${y}H${x + 10}`, stroke: ink, 'stroke-width': f2(LW(0.5 * 0.45 / 1.9)), opacity: 0.45, 'stroke-dasharray': TH.pixel ? null : '1.3 0.9', fill: 'none' }, key);
+  row('messier', `${W.messier || 'White'} line: highest in the sky (due ${LAT >= 0 ? 'south' : 'north'})${LABELS ? ', named by its number' : ''}`, onDark(lineIcon(ink, 'line', { w: 0.5 })));
+  row('messier', 'Brighter and heavier the higher it gets here', onDark((x, y) => [[0.1, 0, 2.6], [0.45, 3.7, 6.3], [1, 7.4, 10]].forEach(([k, a, b]) =>
+    el('path', { d: `M${f2(x + a)} ${y}H${f2(x + b)}`, stroke: ink, 'stroke-width': f2(LW(0.5 * (0.45 + 1.4 * k) / 1.9)), opacity: f2(0.2 + 0.8 * k), 'stroke-linecap': CAP }, key))));
+  if (MESSIER_DRAWN.some(o => o.dash)) row('messier', 'Dashed: never 20° up here', onDark(dash));
+  row('messier', `${which}${never ? `; ${never} never rise${never === 1 ? 's' : ''} here` : ''}`, () => {});
+  if (!KEY_COLS.includes('mw') && (rowsIn.messier || 0) < 7) row('messier', 'Best seen on moonless nights in full darkness', () => {}); // (the Milky Way's column says so already)
+}
+// the columns' places: their own up to four; five, each as wide as its words, which shrink if they must to fit
+if (KEY_COLS.length <= 4) KEY_COLS.forEach((c, i) => { COLX[c] = COLS[i]; });
+else {
+  const GAP = 5, words = c => Math.max(0, ...KEY_WORDS[c].map(s => measure(s, 'label', 2.75, 0))), w = KEY_COLS.map(words);
+  const k = Math.min(1, (412 - 18 - GAP * (KEY_COLS.length - 1) - 13 * KEY_COLS.length) / w.reduce((a, b) => a + b, 0));
+  KEY_FS = f2(2.75 * k);
+  let x = 18;
+  KEY_COLS.forEach((c, i) => { COLX[c] = x; x += Math.max(13 + w[i] * k, measure(headOf(c), 'display', 3.3, 2)) + GAP; });
+}
+for (const draw of KEY_DRAW) draw();
 // the reading note and the credit
 text(svg, 'label', 2.75, 0, { x: 18, y: 578, fill: SOFT }, `${PLACE.name}, ${fmtLat} · ${RANGE} · ${MIDNIGHT ? 'each row runs midnight to midnight: one day, its date down both sides' : ONE_DATE ? 'each row runs 3 am to 10 pm: one day, its date down both sides' : ALLDAY ? 'each row runs noon to noon: its first date on the left, the next on the right' : 'each row is one night: its evening’s date on the left, its morning’s on the right'} · read across a row: where a line crosses it is the time · times are ${STD_NAME}${summer}`);
 text(svg, 'label', 2.75, 0, { x: 18, y: 583, fill: SOFT }, `${PLANETS_ON.length ? 'Planet positions from JPL’s approximate orbital elements; the Moon' : 'The Moon'} after Meeus. Interactive version: cosmic-obs.github.io/calendar/${EDITION}`);

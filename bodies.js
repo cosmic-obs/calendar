@@ -547,6 +547,74 @@ function galaxyWords(s) {
     Math.abs(alt - HORIZON) < 0.6 ? `centre ${z < 180 ? 'rising' : 'setting'} ${dir}` : alt > HORIZON ? `centre ${Math.round(alt)}° up ${dir}` : 'centre down'];
 }
 
+// ---------- the Messier objects ----------
+// The 110 of Messier's catalogue (messier.js), each a fixed point with one line, its highest, white: brighter and
+// heavier the higher it gets here, dashed if it never gets 20° up. Named by its number. Each is on or off on its own
+// (messier.m31 …: the Objects dialog), and a kind's tick box in the menu turns its objects all on or all off; there's
+// no Height matrix, so rising, setting and the shading where it can be seen are for the one in focus. Seen in full
+// darkness only, as the faint planets are.
+const MESSIER = Messier.LIST.map(m => point({
+  id: m.id, name: m.id, cat: m, motion: 'fixed', light: 'faint', messier: true, color: '#ffffff',
+  // in focus, where it can be seen is shaded, and its height contoured, in the picked night's cyan, as the old Messier
+  // Calendar picked one out (white would pass for moonlight)
+  visRgb: [95, 208, 220], shadeRGB: [95, 208, 220],
+  keys: [`messier.${m.id.toLowerCase()}`], on: [false], pickable: true, sky: true,
+  radec() { return [this.ra, this.dec]; },
+  info: messierInfo,
+}));
+// a size on the sky to enough figures to read, whatever its scale: "1.3°", "0.12°", "0.013°"
+const fmtDeg = arcmin => { const d = arcmin / 60; return `${d.toFixed(d >= 1 ? 1 : d >= 0.1 ? 2 : 3)}°`; };
+// light-years to two or three significant figures, in millions past a million
+function fmtLy(ly) {
+  if (ly >= 1e6) return `${+(ly / 1e6).toPrecision(ly < 1e7 ? 3 : 2)} million ly`;
+  if (ly >= 1) return `${Math.round(+ly.toPrecision(ly < 1e4 ? 3 : 2)).toLocaleString('en')} ly`;
+  return `${+ly.toPrecision(2)} ly`;
+}
+// a Messier object's card: what it is, where, how bright and how big on the sky, how far and how big that makes it
+// (along its long axis); then how high it gets here, when it's highest at midnight, and the nights it's highest in
+// full darkness
+function messierInfo() {
+  const o = this, m = o.cat, [a, b] = m.size, across = m.dist * a / 60 * D2R;
+  const facts = `${m.name ? `${m.what} · ` : ''}in ${m.con} · magnitude ${m.mag.toFixed(1)} · ${b ? `${fmtDeg(a)} × ${fmtDeg(b)}` : fmtDeg(a)} on the sky · ≈${fmtLy(m.dist)} away, ≈${fmtLy(across)} across`;
+  if (!(o.highest > 0)) return { name: m.name || m.what, facts, best: 'never up here' };
+  const span = ([x, y]) => (x === y ? dayLabel(x) : `${dayLabel(x)}–${dayLabel(y)}`);
+  const dark = o.darkSpans.length ? `highest in full darkness ${o.darkSpans.map(span).join(', ')}` : 'never highest in full darkness here';
+  return { name: m.name || m.what, facts, best: `${Math.round(o.highest)}° up at its highest here · at midnight ~${dayLabel(o.bestDay)} · ${dark}` };
+}
+// when a fixed point rises (dir 1) or sets (dir -1) on each row, worked out from its hour angle at the horizon (quicker
+// than searching its heights, for 110 of them): hours, or NaN if it doesn't
+function fixedCrossings(o, dir) {
+  const out = new Float64Array(N + 2).fill(NaN), dec = o.dec * D2R;
+  const c = (Math.sin(o.horizon * D2R) - sinLat * Math.sin(dec)) / (cosLat * Math.cos(dec));
+  if (!(Math.abs(c) < 1)) return out; // (never up, or never down)
+  const h = Math.acos(c) * R2D / 15; // hours of sidereal time from rising to its highest
+  for (let d = 1; d <= N; d++) out[d] = T0 + mod(o.ra - dir * h - lstAt(jdAt(d, T0)), 24) / SID;
+  return out;
+}
+function computeMessier() {
+  for (const o of MESSIER) {
+    fixedPoint(o, o.cat.ra, o.cat.dec);
+    const k = clamp(o.highest / 90, 0, 1);
+    o.alpha = 0.2 + 0.8 * k; o.weight = (0.45 + 1.4 * k) / 1.9; o.dash = o.highest < 20;
+    // the row it's highest nearest midnight, and the nights it's highest in full darkness, as spans of rows (joined
+    // across the ends: the rows are always twelve months, so those are the same dates a year apart)
+    let bd = 99;
+    const dark = o.darkSpans = [];
+    for (let d = 1; d <= N; d++) {
+      const t = transitHour(o.ra, d), x = Math.abs(mod(t - 24 + 12, 24) - 12);
+      if (x < bd) { bd = x; o.bestDay = d; }
+      if (!(o.highest > 0) || !inSpan(3, d, t)) continue;
+      if (dark.length && dark[dark.length - 1][1] === d - 1) dark[dark.length - 1][1] = d; else dark.push([d, d]);
+    }
+    if (dark.length > 1 && dark[0][0] === 1 && dark[dark.length - 1][1] === N) dark[0][0] = dark.pop()[0];
+    o.rise = fixedCrossings(o, 1);
+    o.set = fixedCrossings(o, -1);
+    o.lines = Object.fromEntries(KINDS.map(k => [k, runsOf(o[k], drawnAt)]));
+  }
+}
+// the keys of a kind's objects (or all of them)
+const messierKeys = kind => MESSIER.filter(o => !kind || o.cat.kind === kind).map(o => o.keys[0]);
+
 // ---------- the groups: the bar's menus, each a group of bodies ----------
 // An edition (editions.js) picks which are in its bar, in its order. Each has its bodies (members: its Height matrix's
 // rows; planes: its great circles), its other options (as the Chart menu's: [heading, [option, name, what it draws,
@@ -653,6 +721,27 @@ const GROUPS = {
       return `Milky Way ${tilt < 3 ? 'flat on the horizon' : tilt > 87 ? 'upright' : `tilted ${Math.round(tilt)}°`} · centre ${ga > HORIZON ? `${Math.max(0, Math.round(ga))}° up ${COMPASS[Math.round(gz / 22.5) % 16]}` : 'down'}`;
     },
   },
+  messier: {
+    id: 'messier', name: 'Messier', depth: 1.5, labelRank: 4, members: MESSIER,
+    title: 'The Messier objects: when each is highest, by kind, or one by one in the Objects dialog',
+    kinds: Messier.KINDS, // (its menu: a tick box for each kind, and the Objects dialog)
+    compute: computeMessier,
+    // in the dome, those drawn that are up, as small white rings (the one in focus even under the horizon), named
+    // where there's room once everything else is; and how many are up
+    domeBodies(f) {
+      const out = [];
+      for (const o of MESSIER) {
+        if (!isShown(o)) continue;
+        const [a, z] = altAzOf(f, radecVec(o.ra, o.dec));
+        if (a > 0 || o === sel) out.push({ name: o.id, alt: a, az: z, color: '#e6ecf5', r: 2.6, ring: true, rank: o === sel ? 9 : -1, picked: o === sel, dist: 1e9 });
+      }
+      return out;
+    },
+    domeCaption(f) {
+      const on = MESSIER.filter(isShown);
+      return on.length ? `${on.filter(o => altAzOf(f, radecVec(o.ra, o.dec))[0] > 0).length} of ${on.length} Messier objects up` : '';
+    },
+  },
 };
 // the edition's groups, in its bar's order; all its bodies, far to near (the Sun first); which of them a tap or the
 // pointer picks, and which fly into the sky view
@@ -661,3 +750,4 @@ const has = id => EDITION.groups.includes(id);
 const BY_DEPTH = [...ACTIVE].sort((a, b) => a.depth - b.depth), BY_LABEL = [...ACTIVE].sort((a, b) => a.labelRank - b.labelRank);
 const BODIES = BY_DEPTH.flatMap(g => g.members);
 const PICKABLE = BODIES.filter(o => o.pickable), SKY_BODIES = BODIES.filter(o => o.sky);
+const CONTOURED = BODIES.filter(o => !o.messier); // the bodies that can have contours, each's labels staggered by its place here

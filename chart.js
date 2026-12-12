@@ -38,6 +38,9 @@ const KEY = [
   ['class="anti"', "Pale violet (Milky Way menu), fainter, over less haze, looking out through the thin rim of the disc: the anticentre, the point straight opposite the centre, in Taurus, with the same Height options. It's highest when the centre is lowest, and up while the centre is down", 'mw'],
   ['class="poles"', "Blue-violet, thin, with hardly any haze (Milky Way menu), looking straight out of the disc: its north and south poles, the axis of its disc, with the same Height options as the rest. With one overhead the plane lies round the horizon; with one on the horizon, the plane stands upright. So the highest line of the pole on your side of the sky (the north pole's, north of the equator) is when the plane lies lowest", 'mw'],
   ['class="mwup"', "Soft violet band: the plane of the Milky Way stands upright, through the point overhead. It's named with the compass bearings where the band meets the horizon", 'mw'],
+  ['class="mes1"', 'White line (Messier menu): when a Messier object is highest in the sky, named by its number; bright and heavy when it gets high here', 'messier'],
+  ['class="mes2"', 'Faint, thin white line: it stays low', 'messier'],
+  ['class="mes3"', 'Dashed: never more than 20° up here. Tap a line to focus on it: its card, its rising and setting, and in cyan where it can be seen and its height every 10°', 'messier'],
   ['class="pick"', 'Cyan line (Chart menu): the picked night, tonight to begin with, named with its sunset, darkness and sunrise. Tap a date for another'],
   ['class="nowk"', "Now (Chart menu): pulsing on tonight's row at the current time. Through the day, when that's off the chart, it waits hollow at the start of tonight's row"],
   ['class="season"', 'Dashed line (Chart menu): the night of a solstice or an equinox, a diamond at its moment, named with its date and time'],
@@ -77,6 +80,26 @@ document.body.insertAdjacentHTML('afterbegin', `<canvas id="chart" aria-label="$
   <p>${EDITION.help}</p>
 </section>
 
+<section class="panel dialog objs" id="objs" hidden>
+  <div class="panel-top"><h2>Messier objects</h2><span id="objs-count"></span><button type="button" class="x" id="objs-close" aria-label="Close">×</button></div>
+  <div class="objs-bar">
+    <input id="objs-q" type="search" placeholder="M31, Orion, globular…" autocomplete="off" aria-label="Search the Messier objects">
+    <div class="seg" role="group" aria-label="Order">
+      <button type="button" class="pill toggle" data-sort="num" aria-pressed="false" title="By Messier's number">Number</button>
+      <button type="button" class="pill toggle" data-sort="type" aria-pressed="false" title="By kind: galaxies, nebulae, globular clusters, open clusters and the rest">Type</button>
+      <button type="button" class="pill toggle" data-sort="year" aria-pressed="false" title="Through the year, by when each is highest at midnight">Year</button>
+      <button type="button" class="pill toggle" data-sort="night" aria-pressed="false" title="By when each is highest on the picked night">Highest</button>
+      <button type="button" class="pill toggle" data-sort="rising" aria-pressed="false" title="By when each rises on the picked night">Rising</button>
+    </div>
+  </div>
+  <div class="objs-acts">
+    <button type="button" class="pill" id="objs-all" title="Tick every object listed">All</button>
+    <button type="button" class="pill" id="objs-none" title="Untick every object listed">None</button>
+    <button type="button" class="pill" id="objs-clear" title="Untick every object, including ones the search is hiding">Clear</button>
+    <p class="sub" id="objs-hint"></p>
+  </div>
+  <div class="objs-list" id="objs-list"></div>
+</section>
 <section class="panel dialog place" id="place" hidden>
   <div class="panel-top"><h2>Location</h2><span></span><button type="button" class="x" id="place-close" aria-label="Close">×</button></div>
   <p class="now" id="place-now"></p>
@@ -139,7 +162,7 @@ try { setHours(localStorage.getItem(`${STORE}-hours`)); } catch {}
 // every edition (and the sky view), so it's kept under the first calendar's name.
 let PLACE = { name: 'Dublin', lat: 53.35, lon: -6.26, zone: 'Europe/Dublin' };
 try {
-  const p = JSON.parse(localStorage.getItem('planet-calendar-place'));
+  const p = JSON.parse(localStorage.getItem('planet-calendar-place') ?? localStorage.getItem('messier-calendar-place')); // (or the old Messier Calendar's)
   if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && typeof p.name === 'string' && new Intl.DateTimeFormat('en-US', { timeZone: p.zone })) PLACE = p;
 } catch {}
 let LAT = 0, LON = 0, sinLat = 0, cosLat = 1, zoneFmt = null, TZROW = [], STD = 0, DST_SPANS = [];
@@ -557,9 +580,16 @@ try {
     try { gone = JSON.parse(localStorage.getItem(`${STORE}-hidden`)) || []; } catch {}
     for (const o of PLANETS) if (o.keys[0] in SHOW && typeof s[o.keys[0]] !== 'boolean' && typeof s[`high${o.id}`] !== 'boolean') { SHOW[o.keys[0]] = !gone.includes(o.id); SHOW[o.keys[1]] = !gone.includes(o.id) && s.riseSet !== false; }
   }
-  else for (const [g, keys] of Object.entries(SHOW_GROUPS)) { // as the single buttons before the menus left them
-    const v = localStorage.getItem(`${STORE}-${g}`);
-    if (v != null) for (const k of keys) if (k in SHOW) SHOW[k] = v === '1';
+  else {
+    for (const [g, keys] of Object.entries(SHOW_GROUPS)) { // as the single buttons before the menus left them
+      const v = localStorage.getItem(`${STORE}-${g}`);
+      if (v != null) for (const k of keys) if (k in SHOW) SHOW[k] = v === '1';
+    }
+    // the Messier objects the old Messier Calendar hid (kept under the same name), or older still, the kinds it showed
+    if (EDITION.id === 'messier') {
+      const hid = JSON.parse(localStorage.getItem(`${STORE}-hidden`)), kinds = JSON.parse(localStorage.getItem(`${STORE}-types`));
+      for (const o of MESSIER) if (Array.isArray(hid) ? hid.includes(o.id) : Array.isArray(kinds) && !kinds.includes(o.cat.kind)) SHOW[o.keys[0]] = false;
+    }
   }
 } catch {}
 {
@@ -891,7 +921,8 @@ function draw() {
   const both = ALLDAY && SHOW.atmosphere, sunLine = sunNoonOn();
   let noonDark = false; // a row in view with the Sun down all day (its noon in the night)
   for (let d = dA - 1; d <= dB + 1; d++) { const c = CROSS[0][d]; if (c && (c[0] === 12 || c[1] === 36)) noonDark = true; } // (a night from noon, or to the next)
-  const contoured = BODIES.filter(o => o.light !== 'day' && SHOW[o.keys[3]]);
+  // (a Messier object has no Height options: the one in focus is contoured)
+  const contoured = BODIES.filter(o => o.light !== 'day' && (SHOW[o.keys[3]] || (o === sel && o.messier)));
   // each body's lines, far to near (the Sun's only its rising and setting: its highest is the glowing line), with those
   // that can be picked under the one under the mouse and the picked one; a group with lines of its own draws them over
   // the lot (the Moon's). With part 'far', only the rows when each is farther than the Sun; with 'near', the rest.
@@ -927,7 +958,8 @@ function draw() {
     const contours = dd => {
       for (const o of contoured) {
         const h = withContours(o), c = dd ? h.deep : h.rgb;
-        drawContours(h, dA, dB, { ink: `rgba(${c}, 0.5)`, firm: `rgba(${c}, 0.85)`, label: `rgb(${c})`, halo: () => (dd ? 'rgba(255, 255, 255, 0.8)' : 'rgba(7, 13, 26, 0.8)') }, BODIES.indexOf(o), both ? dd : null);
+        const at = CONTOURED.indexOf(o); // (its labels staggered from the others', a Messier object's after them all)
+        drawContours(h, dA, dB, { ink: `rgba(${c}, 0.5)`, firm: `rgba(${c}, 0.85)`, label: `rgb(${c})`, halo: () => (dd ? 'rgba(255, 255, 255, 0.8)' : 'rgba(7, 13, 26, 0.8)') }, at < 0 ? CONTOURED.length : at, both ? dd : null);
       }
     };
     if (contoured.length) (ALLDAY ? contours(day) : whereDrawn(contours));
@@ -1045,7 +1077,7 @@ function visibility(o) {
   const cols = (T1 - T0) * MSTEP + 1, c = document.createElement('canvas');
   c.width = cols; c.height = N * 3;
   const g = c.getContext('2d'), img = g.createImageData(cols, c.height);
-  const MUTE = [1, 1, 0.85, 0.65, 0.35], rgb = o.rgb || hexRgb(o.color); // by sky: night, astronomical, nautical, civil twilight, day
+  const MUTE = [1, 1, 0.85, 0.65, 0.35], rgb = o.visRgb || o.rgb || hexRgb(o.color); // by sky: night, astronomical, nautical, civil twilight, day
   for (let d = 1; d <= N; d++) for (let i = 0; i < cols; i++) {
     const t = T0 + i / MSTEP, alt = altAt(o, d, t);
     let sky = 4, a = 0;
@@ -1080,6 +1112,7 @@ function heightOf(o) {
   const cols = (T1 - T0) * SUN_S + 1, A = new Float32Array((N + 2) * cols);
   for (let d = 1; d <= N; d++) for (let i = 0; i < cols; i++) A[d * cols + i] = altAt(o, d, T0 + i / SUN_S);
   const rgb = o.shadeRGB || o.rgb;
+  if (o.messier) for (const k of heightCache.keys()) if (k.messier) heightCache.delete(k); // (only the one in focus kept: 110 would be a lot)
   h = { A, cols, rgb, deep: o.shadeDeep || rgbOf(deepen(rgb)), imgs: {}, contours: null };
   heightCache.set(o, h);
   return h;
@@ -1177,7 +1210,7 @@ function drawLine(o, lw, day = false, part = null) {
   }
   const isSel = o === sel, isHov = (o === hov || o === hovG?.o) && !isSel, hk = o === hov ? hovKind : hovG?.kind; // (a Milky Way line under the pointer too)
   ctx.strokeStyle = ctx.fillStyle = day || o.inner ? o.deep : o.color; // Mercury and Venus always deeper: pale, they'd pass for the Sun's line
-  ctx.globalAlpha = isSel || isHov ? 1 : (sel ? 0.35 : 0.92) * (o.light === 'faint' && !o.galaxy ? 0.75 : 1);
+  ctx.globalAlpha = isSel || isHov ? 1 : (sel ? 0.35 : 0.92) * (o.light === 'faint' && !o.galaxy && !o.messier ? 0.75 : 1) * (o.alpha ?? 1); // (a Messier object's by its height)
   if (o.galaxy && day && !isSel) ctx.globalAlpha *= 0.55 + 0.45 * o.haze; // (in the daylight, where every line deepens, the Milky Way's fainter points fainter still)
   const kinds = kindsOf(o);
   if (o.galaxy) {
@@ -1193,11 +1226,13 @@ function drawLine(o, lw, day = false, part = null) {
   for (const kind of kinds) {
     if (o.light === 'day' && kind === 'transit') continue; // the Sun's highest is its glowing line
     ctx.lineWidth = (kind === 'transit' ? 1.9 : 1.2) * lw * (o.weight || 1) * (isSel ? 1.5 : 1) + (isHov && kind === hk ? 1 : 0);
+    ctx.setLineDash(o.dash && kind === 'transit' && !isSel ? [5, 3.5] : []); // (a Messier object never 20° up)
     ctx.beginPath();
     if (kind === 'transit') for (const r of o.lines[kind]) trace(r);
     else chevrons(o.lines[kind], kind === 'rise' ? -1 : 1, isSel ? 1.12 : 0.8);
     ctx.stroke();
   }
+  ctx.setLineDash([]);
   ctx.globalAlpha = 1;
 }
 // the moment the picked planet's panel describes, or with none the dome's (where the chart was last touched), unless
@@ -1752,10 +1787,10 @@ $('c-fold').addEventListener('click', () => {
 });
 syncFold();
 // the key and the location panel: one at a time; either closes the planet's card, and any of them closes a menu
-const PANELS = { key: 'keybtn', place: 'placebtn' };
+const PANELS = { key: 'keybtn', place: 'placebtn', objs: null }; // (the Objects dialog opens from the Messier menu)
 function showPanel(id) {
   closeMenu();
-  for (const [p, b] of Object.entries(PANELS)) { $(p).hidden = p !== id; $(b).setAttribute('aria-expanded', String(p === id)); }
+  for (const [p, b] of Object.entries(PANELS)) { $(p).hidden = p !== id; if (b) $(b).setAttribute('aria-expanded', String(p === id)); }
   if (id) DIALOGS[id].open();
   if (id && sel) select(null);
 }
@@ -1767,6 +1802,7 @@ $('place-close').addEventListener('click', () => showPanel(null));
 function setShowMany(keys, v) {
   for (const k of keys) SHOW[k] = v;
   if (keys.length) setShow(keys[0], v);
+  if (!$('objs').hidden) syncObjs();
 }
 function setShow(k, v) {
   SHOW[k] = v;
@@ -1934,7 +1970,7 @@ function renderMenu() {
     radio('today', 'Now ±6 months', 'Tonight in the middle');
   }
   for (const [h, name, note] of m.radio || []) menuEl.append(item('menuitemradio', HOURS === h, name, note, () => { closeMenu(true); setHoursMode(h); }, '', null, HOURS_TAGS[h]));
-  if (m.group) {
+  if (m.group && !m.group.kinds) {
     // each body's height, the same options in every menu: a row for each of the group's bodies. A row's name turns all
     // its options on (or, all on, off); with several rows, so does a column's heading, down the column. Focus is one
     // body at a time, so its heading is only a heading.
@@ -1991,6 +2027,19 @@ function renderMenu() {
     note('Rise/set: crossing the horizon · Shading: deeper the higher · Contours: every 10° · Focus: its card');
     note(rows.length > 1 ? 'A name or a heading turns its row or column all on, or all off' : 'Its name turns them all on, or all off');
     if (g.dayNote && !ALLDAY) note(g.dayNote);
+  }
+  if (m.group?.kinds) {
+    // the Messier objects: a tick box for each kind, turning its objects all on, or (all on) all off; mixed while some are
+    head('Kinds');
+    for (const [kind, name, , what] of m.group.kinds) {
+      const keys = messierKeys(kind), on = keys.filter(k => SHOW[k]).length, n = keys.length;
+      menuEl.append(item('menuitemcheckbox', on === n ? true : on ? 'mixed' : false, name, `${what} · ${on === n ? `all ${n}` : on ? `${on} of ${n}` : `${n}, none`} drawn`, () => setShowMany(keys, on < n)));
+    }
+    menuEl.append(item('menuitem', false, 'Objects…', 'Pick them one by one: search, or list them by number, type, the time of year, or when each is highest or rises tonight', () => { closeMenu(); openObjs(); }));
+    menuEl.lastChild.classList.add('open'); // (a button opening a dialog, not a tick box)
+    menuEl.lastChild.removeAttribute('aria-checked');
+    menuEl.lastChild.setAttribute('aria-haspopup', 'dialog');
+    menuEl.append(Object.assign(document.createElement('p'), { className: 'note', textContent: 'Tap a line to focus on it: its card, its rising and setting, and in cyan where it can be seen and its height every 10°' }));
   }
   for (const [title, list] of m.groups || []) {
     head(title);
@@ -2097,7 +2146,7 @@ function makeDialog(id, { dock = false, home = null, grab = null } = {}) {
   });
   window.addEventListener('resize', () => { if (!box.hidden) saved ? place(...saved) : centre(); });
 }
-for (const id of ['key', 'place']) makeDialog(id);
+for (const id of ['key', 'place', 'objs']) makeDialog(id);
 makeDialog('card', { dock: true });
 makeDialog('dome', { grab: $('dome'), home: () => [plot.x + 10, plot.y + 10] }); // top left of the chart
 const refreshObjs = syncMenus;
@@ -2125,6 +2174,174 @@ function keepPicked(picked) {
   if (!inside(d)) d = range === 'today' ? todayRow : [YEAR, YEAR + 1].map(y => rowOf(Date.UTC(y, picked.getUTCMonth(), picked.getUTCDate()))).find(inside) ?? 1;
   selDay = clamp(d, 1, N);
 }
+// ---------- the Messier objects, one by one: search, five orders, and a tick box for each ----------
+// Each object's tick box is its option (messier.m31 …); a group's box ticks or unticks all of its objects, and is mixed
+// while some are ticked. Its title folds it away (for this visit). The order is remembered.
+let objSort = 'type';
+try { objSort = localStorage.getItem(`${STORE}-sort`) || objSort; } catch {} // (the old Messier Calendar's, kept under the same name)
+if (!['num', 'type', 'year', 'night', 'rising'].includes(objSort)) objSort = 'type';
+const MONTH_NAME = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const byNum = (a, b) => parseInt(a.id.slice(1)) - parseInt(b.id.slice(1));
+const rises = o => o.highest > 0.5;
+const objName = o => o.cat.name || o.cat.what;
+function objMatches(o, q) {
+  if (!q) return true;
+  if (/^m?\d+$/.test(q)) return o.id.toLowerCase() === (q[0] === 'm' ? q : 'm' + q);
+  return `${o.id} ${o.cat.name} ${o.cat.what} ${o.cat.con}`.toLowerCase().includes(q);
+}
+// [{ title, items, meta }] for the order: meta is the line under each name
+function objGroups(list) {
+  const night = selDay, kind = o => (o.cat.name ? `${o.cat.what} · ` : ''); // (an unnamed one shows its type as its name)
+  const typeMeta = o => `${kind(o)}${o.cat.con}`;
+  if (objSort === 'num') return [{ title: null, items: [...list].sort(byNum), meta: typeMeta }];
+  if (objSort === 'type') return Messier.KINDS.map(([k, name]) => ({ title: name, items: list.filter(o => o.cat.kind === k).sort(byNum), meta: o => `${kind(o)}${o.cat.con} · mag ${o.cat.mag.toFixed(1)}` }));
+  if (objSort === 'year') {
+    const out = [];
+    for (const o of [...list].sort((a, b) => a.bestDay - b.bestDay || byNum(a, b))) {
+      const title = MONTH_NAME[rowDate(o.bestDay).getUTCMonth()];
+      if (out[out.length - 1]?.title !== title) out.push({ title, items: [], meta: o => `midnight ~${dayLabel(o.bestDay)} · ${o.cat.con}` });
+      out[out.length - 1].items.push(o);
+    }
+    return out;
+  }
+  if (objSort === 'rising') return risingGroups(list);
+  // highest: by when each is highest on the picked night, by clock hour; those highest in the daylight last
+  const t = o => transitHour(o.ra, night), dark = [], light = [], meta = o => `highest ${clock(night, t(o))} · ${o.cat.con}`;
+  for (const o of list) (sunAlt(night, t(o)) < -0.833 ? dark : light).push(o);
+  const out = byHour(night, [], dark.sort((a, b) => t(a) - t(b)).map(o => [o, t(o)]), { title: 'Highest in daylight', items: light.sort((a, b) => t(a) - t(b)), meta });
+  for (const g of out) g.meta ||= meta;
+  return out;
+}
+// runs of the same clock hour become groups, between groups that lead and one that tails
+function byHour(night, leads, timed, tail) {
+  const out = leads.filter(g => g.items.length);
+  for (const [o, t] of timed) {
+    const h = Math.floor(t + dstOf(night)), title = `${hm(h)}–${hm(h + 1)}`;
+    if (out[out.length - 1]?.title !== title) out.push({ title, items: [], meta: timed.meta });
+    out[out.length - 1].items.push(o);
+  }
+  if (tail.items.length) out.push(tail);
+  return out;
+}
+// rising: when each comes up on the picked night; those that never set first, then those already up at sunset
+// (soonest to set first), then by when each rises, and those rising after sunrise last
+function risingGroups(list) {
+  const night = selDay, sun = CROSS[0][night] || [T0, T1], SD = 24 / SID, never = [], up = [], timed = [], late = [];
+  for (const o of list) {
+    const tr = transitHour(o.ra, night), dec = o.dec * D2R, c = (Math.sin(o.horizon * D2R) - sinLat * Math.sin(dec)) / (cosLat * Math.cos(dec));
+    if (c < -1) { never.push(o); continue; }
+    if (c > 1) { late.push(o); continue; }
+    const H = Math.acos(c) * R2D / 15 / SID;
+    if (altAt(o, night, sun[0]) > o.horizon) { let set = tr + H; while (set < sun[0]) set += SD; while (set - SD >= sun[0]) set -= SD; up.push([o, set]); continue; }
+    let rise = tr - H;
+    while (rise < sun[0]) rise += SD;
+    while (rise - SD >= sun[0]) rise -= SD;
+    if (rise > sun[1]) late.push(o); else timed.push([o, rise]);
+  }
+  timed.sort((a, b) => a[1] - b[1]);
+  const riseOf = new Map(timed), setOf = new Map(up);
+  timed.meta = o => `rises ${clock(night, riseOf.get(o))} · ${o.cat.con}`;
+  up.sort((a, b) => a[1] - b[1]);
+  return byHour(night, [
+    { title: 'Never sets', items: never.sort(byNum), meta: o => o.cat.con },
+    { title: 'Up at sunset, setting', items: up.map(x => x[0]), meta: o => `sets ${clock(night, setOf.get(o))} · ${o.cat.con}` },
+  ], timed, { title: 'Rises after sunrise', items: late, meta: o => o.cat.con });
+}
+const objsFolded = new Set(); // groups folded away, by order and title, for this visit
+function renderObjs() {
+  const q = $('objs-q').value.trim().toLowerCase(), list = MESSIER.filter(o => objMatches(o, q)), root = $('objs-list');
+  for (const b of document.querySelectorAll('[data-sort]')) b.setAttribute('aria-pressed', String(b.dataset.sort === objSort));
+  $('objs-hint').textContent = { night: `highest on the night of ${dayLabel(selDay)}`, rising: `rising on the night of ${dayLabel(selDay)}`, year: 'by when each is highest at midnight' }[objSort] || '';
+  root.replaceChildren();
+  if (!list.length) { root.append(Object.assign(document.createElement('p'), { className: 'objs-empty', textContent: 'No objects match.' })); syncObjs(); return; }
+  for (const g of objGroups(list)) {
+    if (!g.items.length) continue;
+    const sec = document.createElement('section');
+    sec.dataset.ids = g.items.map(o => o.id).join(' ');
+    if (g.title) {
+      // the box ticks the whole group; the title folds it away
+      const head = document.createElement('div'), box = document.createElement('input'), fold = document.createElement('button'), n = document.createElement('span'), key = `${objSort}:${g.title}`;
+      head.className = 'grp';
+      box.type = 'checkbox';
+      box.dataset.group = '1';
+      box.setAttribute('aria-label', `All of ${g.title}`);
+      fold.type = 'button';
+      fold.className = 'fold';
+      fold.setAttribute('aria-expanded', String(!objsFolded.has(key)));
+      n.className = 'n';
+      fold.append(g.title, n);
+      fold.addEventListener('click', () => {
+        const open = objsFolded.has(key);
+        if (open) objsFolded.delete(key); else objsFolded.add(key);
+        sec.classList.toggle('closed', !open);
+        fold.setAttribute('aria-expanded', String(open));
+      });
+      sec.classList.toggle('closed', objsFolded.has(key));
+      head.append(box, fold);
+      sec.append(head);
+    }
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    for (const o of g.items) {
+      const row = document.createElement('label'), box = document.createElement('input'), id = document.createElement('b'), nm = document.createElement('span'), meta = document.createElement('small');
+      row.className = 'obj' + (rises(o) ? '' : ' never');
+      box.type = 'checkbox';
+      box.dataset.id = o.id;
+      box.disabled = !rises(o);
+      id.textContent = o.id;
+      nm.className = 'nm' + (o.cat.name ? '' : ' plain');
+      nm.textContent = objName(o);
+      meta.textContent = rises(o) ? g.meta(o) : 'never rises here';
+      row.append(box, id, nm, meta);
+      grid.append(row);
+    }
+    sec.append(grid);
+    root.append(sec);
+  }
+  syncObjs();
+}
+// the tick boxes, the group boxes (ticked, mixed or clear) and the counts, from what's on
+const objOn = o => !!SHOW[o.keys[0]], objById = id => MESSIER.find(o => o.id === id);
+function syncObjs() {
+  const able = MESSIER.filter(rises), on = able.filter(objOn).length;
+  $('objs-count').textContent = `${on} of ${able.length} drawn`;
+  for (const box of document.querySelectorAll('#objs-list input[data-id]')) box.checked = objOn(objById(box.dataset.id));
+  for (const sec of document.querySelectorAll('#objs-list section')) {
+    const box = sec.querySelector('input[data-group]');
+    if (!box) continue;
+    const list = sec.dataset.ids.split(' ').map(objById).filter(rises), k = list.filter(objOn).length;
+    box.checked = k === list.length && k > 0;
+    box.indeterminate = k > 0 && k < list.length;
+    sec.querySelector('.fold .n').textContent = `${k}/${list.length}`;
+  }
+}
+// ticked or unticked: drawn or not (a picked one let go of)
+function setObjs(ids, on) {
+  setShowMany(ids.map(id => objById(id).keys[0]), on);
+  if (sel?.messier && !objOn(sel)) select(null);
+}
+function openObjs() {
+  showPanel('objs');
+  renderObjs();
+}
+$('objs-list').addEventListener('change', e => {
+  const box = e.target;
+  if (box.dataset.id) setObjs([box.dataset.id], box.checked);
+  else if (box.dataset.group) setObjs(box.closest('section').dataset.ids.split(' '), box.checked);
+});
+const listedObjs = () => [...document.querySelectorAll('#objs-list input[data-id]')].map(b => b.dataset.id);
+$('objs-all').addEventListener('click', () => setObjs(listedObjs(), true));
+$('objs-none').addEventListener('click', () => setObjs(listedObjs(), false));
+$('objs-clear').addEventListener('click', () => setObjs(MESSIER.map(o => o.id), false)); // (all of them, not just those listed)
+$('objs-q').addEventListener('input', renderObjs);
+for (const b of document.querySelectorAll('[data-sort]')) b.addEventListener('click', () => {
+  objSort = b.dataset.sort;
+  try { localStorage.setItem(`${STORE}-sort`, objSort); } catch {}
+  renderObjs();
+  $('objs-list').scrollTop = 0;
+});
+$('objs-close').addEventListener('click', () => showPanel(null));
+
 // ---------- location: search (Open-Meteo geocoding, which also gives the time zone), a recent place, a latitude and ----------
 // longitude (its time zone from Open-Meteo's forecast service), or the device's own position
 const fmtLatLon = (lat, lon) => `${Math.abs(lat).toFixed(2)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`;
@@ -2275,8 +2492,8 @@ $('ll-form').addEventListener('submit', async e => {
 // and ends on exactly the picture the sky view opens with: its camera (a perspective view from the ground, looking at
 // v.az, v.alt with a vertical field of v.fov) and its positions (from planets.js, as here) are copied below.
 function skyAltAz(o, jd) {
-  const p = Planets.at(o.id, jd), H = (lstAt(jd) - p.ra) * 15 * D2R, dc = p.dec * D2R;
-  return [Math.asin(sinLat * Math.sin(dc) + cosLat * Math.cos(dc) * Math.cos(H)) * R2D, azimuth(p.ra, p.dec, jd)];
+  const [ra, dec] = o.radec(jd), H = (lstAt(jd) - ra) * 15 * D2R, dc = dec * D2R;
+  return [Math.asin(sinLat * Math.sin(dc) + cosLat * Math.cos(dc) * Math.cos(H)) * R2D, azimuth(ra, dec, jd)];
 }
 // screen position of a direction in the sky view, and whether it is in front of the camera
 function skyProject(alt, az, v) {
@@ -2346,8 +2563,9 @@ function drawMorph() {
     if (a < 0.01) continue;
     const x = q.front ? sx + (q.ex - sx) * e : sx, y = q.front ? rowY + (q.ey - rowY) * e : rowY;
     ctx.globalAlpha = a;
-    ctx.fillStyle = q.o.color;
-    ctx.beginPath(); ctx.arc(x, y, 1.6 + 2.4 * e, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ctx.strokeStyle = q.o.color;
+    ctx.beginPath(); ctx.arc(x, y, 1.6 + 2.4 * e, 0, Math.PI * 2);
+    if (q.o.messier) { ctx.lineWidth = 1.2; ctx.stroke(); } else ctx.fill(); // (a Messier object a ring, as in the sky view)
     if (q.isSel) { ctx.globalAlpha = a * e; ctx.strokeStyle = ACCENT; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(x, y, 1 + 9.5 * e, 0, Math.PI * 2); ctx.stroke(); }
     const la = clamp((e - 0.6) / 0.4, 0, 1) * (q.a1 > 0 ? 1 : 0) * (0.45 + 0.55 * m.dk) * (q.up ? 1 : 0.55);
     if (la > 0.01) { ctx.globalAlpha = la; ctx.fillStyle = q.o.color; ctx.fillText(q.o.id, x + (q.isSel ? 15 : 10), y + 0.5); }
@@ -2359,7 +2577,7 @@ function runMorph(dir, done) {
   const m = morph, t0 = performance.now(), from = m.p;
   cancelAnimationFrame(m.raf);
   const step = now => {
-    const k = Math.min(1, (now - t0) / MORPH_MS), u = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    const k = clamp((now - t0) / MORPH_MS, 0, 1), u = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
     m.p = dir > 0 ? from + (1 - from) * u : from * (1 - u);
     draw();
     if (k < 1) m.raf = requestAnimationFrame(step); else done();
@@ -2380,6 +2598,8 @@ function openSkyAt(d) {
   const v = skyView(o, d, t), f = document.createElement('iframe');
   const q = new URLSearchParams({ embed: 1, lat: LAT, lon: LON, zone: PLACE.zone, t: Math.round(msAt(d, t)), az: v.az.toFixed(3), alt: v.alt.toFixed(3) });
   if (o) q.set('obj', o.id);
+  const mes = MESSIER.filter(isShown); // (the Messier objects drawn: their numbers, or all)
+  q.set('m', mes.length === MESSIER.length ? 'all' : mes.map(x => x.id.slice(1)).join(','));
   f.id = 'skyframe';
   f.title = 'Sky view';
   f.allow = 'accelerometer; gyroscope; magnetometer';
@@ -2550,6 +2770,7 @@ function drawDome() {
       continue;
     }
     g.beginPath(); g.arc(b.x, b.y, b.up ? b.r : b.r - 0.8, 0, Math.PI * 2);
+    if (b.ring && b.up) { g.strokeStyle = 'rgba(7, 13, 26, 0.85)'; g.lineWidth = 3; g.stroke(); g.strokeStyle = b.color; g.lineWidth = 1.2; g.stroke(); continue; } // (a Messier object)
     if (!b.up) { g.globalAlpha = 0.6; g.strokeStyle = b.color; g.lineWidth = 1.2; g.stroke(); g.globalAlpha = 1; continue; }
     if (b.sun) { g.shadowColor = 'rgba(255, 186, 90, 0.95)'; g.shadowBlur = 12; }
     g.fillStyle = b.color; g.fill();
