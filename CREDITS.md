@@ -18,9 +18,7 @@ The calendars, their sky view and the printed poster work out everything they dr
 - **Sky view:** drawn with three.js 0.160.0 (MIT licence), loaded from jsDelivr.
 - **Fonts:** all from Google Fonts, under the SIL Open Font License 1.1: IBM Plex Sans and IBM Plex Mono (the
   calendars, and the poster's Original style); IM Fell English, IM Fell English SC, Noto Sans Symbols and Noto Sans
-  Symbols 2 (Almagest); Press Start 2P and Pixelify Sans (Arcade); B612 and B612 Mono (Mission); Archivo, Archivo
-  Black and Archivo Narrow (Riso); Barlow, Barlow Condensed and Barlow Semi Condensed (Night vision); Jost and DM Mono
-  (Greyscale and Toner saver).
+  Symbols 2 (Almagest); B612 and B612 Mono (Mission); Jost and DM Mono (Greyscale and Toner saver).
 
 The code is under the MIT licence ([LICENSE](LICENSE)); the poster designs and the images exported from them are under
 CC BY-NC-SA 4.0 ([LICENSE-POSTERS.md](LICENSE-POSTERS.md)). Neither the calendars nor the posters are endorsed by NASA

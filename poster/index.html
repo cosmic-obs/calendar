@@ -84,10 +84,7 @@ svg { display: block; width: 420mm; height: 594mm; }
   <label class="field" title="The poster's look: its colours, type and finish">Style <select id="style">
     <option value="claude-original">Original</option>
     <option value="almagest">Almagest</option>
-    <option value="arcade">Arcade</option>
     <option value="mission">Mission</option>
-    <option value="riso">Riso</option>
-    <option value="nightvision">Night vision</option>
     <option value="greyscale">Greyscale</option>
     <option value="toner-saver">Toner saver</option>
   </select></label>
@@ -144,7 +141,7 @@ svg { display: block; width: 420mm; height: 594mm; }
 
   // ---------- drawing it: poster.js takes a second or two, so the bar and the note show first ----------
   requestAnimationFrame(() => setTimeout(() => {
-    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=5c820195ed']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
+    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=069dffffff']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
   }));
   const waiting = setInterval(() => {
     const r = window.__ready;
@@ -154,8 +151,6 @@ svg { display: block; width: 420mm; height: 594mm; }
     if (r.error) { say(`The poster couldn't be drawn: ${r.error.split('\n')[0]}`); return; }
     say('');
     $('pdf').disabled = $('image').disabled = false;
-    // the riso's grain is too much for the browser to print: it's saved as an image only
-    if (style.value === 'riso') Object.assign($('pdf'), { disabled: true, title: 'The Riso style has too much grain to print as a PDF: use Save image' });
   }, 100);
 
   // a click shows the sheet full size, where it was clicked staying under the pointer; another fits it to the window
