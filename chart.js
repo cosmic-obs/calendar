@@ -2752,7 +2752,7 @@ function drawDome() {
   g.restore();
   // what the groups draw under the rim (the Milky Way), with their bodies; the horizon; then the Sun and the other groups' bodies
   const bodies = [];
-  for (const gr of ACTIVE) gr.domeSky?.({ g, f, P, R, disc, bodies });
+  for (const gr of ACTIVE) gr.domeSky?.({ g, f, P, R, disc, bodies, jd });
   disc(); g.strokeStyle = 'rgba(147, 160, 181, 0.6)'; g.lineWidth = 1.2; g.stroke(); // the horizon
   const g0 = (357.528 + 0.9856003 * (jd - 2451545)) * D2R; // the Sun's mean anomaly, for its distance
   bodies.push({ name: 'Sun', alt: sunA, az: sunZ, color: '#ffe9b0', r: 6, rank: sel === SUN ? 9 : 5, picked: sel === SUN, sun: true, rise: -0.833, dist: 1.00014 - 0.01671 * Math.cos(g0) - 0.00014 * Math.cos(2 * g0) });

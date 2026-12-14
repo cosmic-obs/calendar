@@ -159,6 +159,13 @@ const HOURS = ['day', 'midnight', 'daytime'].includes(Q.get('hours')) ? Q.get('h
 const ONE_DATE = MIDNIGHT || HOURS === 'daytime'; // a row is one date (midnight to midnight, or 3 am to 10 pm): noon in its middle, night at both ends
 const [T0, T1] = { night: [16, 33], daytime: [3, 22], day: [12, 36], midnight: [0, 24] }[HOURS];
 const LAT = PLACE.lat, LON = PLACE.lon, sinLat = Math.sin(LAT * D2R), cosLat = Math.cos(LAT * D2R);
+// the sky discs' turn (the Milky Way's under the chart, and the ecliptic's down its side): the sky as seen facing the
+// Sun's side of it, so the sky turns across a disc the way the hours run across the chart, left to right. North of the
+// equator, facing south: north at the top and east on the left (FACING -1); south of it, facing north: north at the
+// bottom and east on the right (FACING 1). The way faced, and which side east is on, for the key.
+const FACING = LAT >= 0 ? -1 : 1, FACE = LAT >= 0 ? 'south' : 'north', AWAY = LAT >= 0 ? 'north' : 'south', E_SIDE = FACING < 0 ? 'E left' : 'E right';
+// a disc's x and y from galaxyDisc's (astro.js: north up and east on the right, as on a map)
+const turnXY = ([x, y]) => (FACING < 0 ? [-x, y] : [x, -y]);
 const zoneFmt = new Intl.DateTimeFormat('en-US', { timeZone: PLACE.zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
 function zoneOffset(ms) {
   const v = Object.fromEntries(zoneFmt.formatToParts(ms).map(x => [x.type, x.value]));
@@ -443,7 +450,10 @@ const STD_NAME = (() => {
 // with Sky discs on (the calendar's Milky Way menu) and any of the Milky Way's lines drawn, a row of discs goes under the
 // chart, the chart a little shorter to make room
 const DISC_ROW = shown('mw-plane.discs') && [...UPRIGHT.map(u => u.runs), ...[GC, ...POINTS].flatMap(o => KINDS.map(k => o.lines[k]))].some(r => r.length);
-const PLOT = { x: 42, y: 24, w: 336, h: DISC_ROW ? 452 : 494 };
+// (with the ecliptic discs down the right-hand margin, the chart 3 mm narrower, so they're big enough for their planets'
+// names at 6 pt)
+const ECL_ON = shown('planets.ecliptic');
+const PLOT = { x: 42, y: 24, w: ECL_ON ? 333 : 336, h: DISC_ROW ? 452 : 494 };
 const X = t => PLOT.x + (t - T0) / (T1 - T0) * PLOT.w, Y = d => PLOT.y + (d - 1) / N * PLOT.h, ROW = PLOT.h / N;
 const CXW = PLOT.w / ((T1 - T0) * 12); // five minutes across
 // the style's fonts, every weight and style it uses loaded before anything is measured
@@ -649,8 +659,8 @@ for (let y = new Date(START).getUTCFullYear(); y <= new Date(END).getUTCFullYear
   let d = d0, t = t0, pinned = 0;
   if (t0 > T1) { if (t0 - T1 < T0 + 24 - t0) { t = T1; pinned = 1; } else { d = d0 + 1; t = T0; pinned = -1; } }
   if (d < 1 || d > N) return;
-  // the date and time on the clocks there
-  const ms = Math.round((jd - 2440587.5) * DAY / 6e4) * 6e4, at = new Date(ms + zoneOffset(ms) * 3.6e6);
+  // the date and time in the chart's standard time, as its rulers are (not summer time's)
+  const ms = Math.round((jd - 2440587.5) * DAY / 6e4) * 6e4, at = new Date(ms + STD * 3.6e6);
   SEASONS.push({ d, t, pinned, name, at: `${at.getUTCDate()} ${MON[at.getUTCMonth()]} ${clock(at.getUTCHours() + at.getUTCMinutes() / 60)}` });
 });
 if (shown('seasons')) el('path', { d: SEASONS.map(({ d }) => `M${PLOT.x} ${f2(Y(d + 0.5))}H${PLOT.x + PLOT.w}`).join(''), stroke: TH.season, 'stroke-width': 0.25, 'stroke-dasharray': '1.6 1', fill: 'none' }, chart);
@@ -761,7 +771,7 @@ const edgeNote = (x, y, s, color, anchor) => {
 // beside it.
 const PHASE_MARKS = [];
 for (const [q, list] of [[0, NEW], [1, FIRST], [2, FULL], [3, LAST]]) for (const { jd } of list) {
-  const u = (jd - JD0) * 24 + STD, d0 = Math.floor((u - T0) / 24) + 1, t0 = u - (d0 - 1) * 24, at = clock(t0 + dstOf(d0));
+  const u = (jd - JD0) * 24 + STD, d0 = Math.floor((u - T0) / 24) + 1, t0 = u - (d0 - 1) * 24, at = clock(t0); // (in standard time, as the rulers are)
   let d = d0, t = t0, pinned = 0;
   if (t0 > T1) { if (t0 - T1 < T0 + 24 - t0) { t = T1; pinned = 1; } else { d = d0 + 1; t = T0; pinned = -1; } }
   if (d < 1 || d > N) continue;
@@ -898,8 +908,10 @@ function rowDisc(g, { x, y, f, name, color, anchor: [ax, ay], reach, drop }) {
 // band, broadest towards the centre, and the line down its middle; over the horizon's rim, the pole that's up as a
 // small cross, the anticentre (if its lines are drawn) and the centre as dots, on the rim while they're on the horizon
 // and left out while they're under it; the compass points in the ring. Bigger (k), the ring grows less than the sky in it.
+// the compass points round a disc, turned as it is
+const COMPASS_AT = [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]].map(([t, x, y]) => [t, ...turnXY([x, y])]);
 function skyDisc(g, cx, cy, f, ring = true, k = 1) {
-  const s = galaxyDisc(f, GC_V, POLE_V), RW = RING * Math.sqrt(k), OUT = BADGE * k, R = OUT - RW, m = k ** 0.75, w = k ** 0.6, at = ([x, y]) => [cx + R * x, cy + R * y], P = p => at(p).map(f2).join(' ');
+  const s = galaxyDisc(f, GC_V, POLE_V), RW = RING * Math.sqrt(k), OUT = BADGE * k, R = OUT - RW, m = k ** 0.75, w = k ** 0.6, at = p => { const [x, y] = turnXY(p); return [cx + R * x, cy + R * y]; }, P = p => at(p).map(f2).join(' ');
   const spot = ([x, y, alt]) => (alt < -1.5 ? null : alt < 0 ? at([x / Math.hypot(x, y), y / Math.hypot(x, y)]) : at([x, y]));
   const pole = spot(s.pole), anti = ANTI_ON && spot(s.anti), centre = spot(s.centre), [poleC, antiC] = [TH.points.pole[0], TH.points.anti[0]];
   if (ring) el('circle', { cx: f2(cx), cy: f2(cy), r: f2(OUT), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
@@ -915,7 +927,7 @@ function skyDisc(g, cx, cy, f, ring = true, k = 1) {
   const edge = TH.moonEdge;
   if (pole) { const [x, y] = pole, d = `M${f2(x - 0.8 * m)} ${f2(y)}h${f2(1.6 * m)}M${f2(x)} ${f2(y - 0.8 * m)}v${f2(1.6 * m)}`; el('path', { d, stroke: edge, 'stroke-width': f2(0.6 * m), 'stroke-linecap': 'round' }, g); el('path', { d, stroke: poleC, 'stroke-width': f2(0.28 * m), 'stroke-linecap': 'round' }, g); }
   for (const [p, r, c] of [[anti, 0.45 * m, antiC], [centre, 0.6 * m, TH.gc]]) if (p) el('circle', { cx: f2(p[0]), cy: f2(p[1]), r, fill: c, stroke: edge, 'stroke-width': 0.15 }, g);
-  if (ring) for (const [t, x, y] of [['N', 0, -1], ['S', 0, 1], ['E', 1, 0], ['W', -1, 0]]) text(g, 'num', 1.55 * Math.sqrt(k), 1, { x: f2(cx + x * (R + RW / 2)), y: f2(cy + y * (R + RW / 2)), 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
+  if (ring) for (const [t, x, y] of COMPASS_AT) text(g, 'num', 1.55 * Math.sqrt(k), 1, { x: f2(cx + x * (R + RW / 2)), y: f2(cy + y * (R + RW / 2)), 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
 }
 // the hours again in the daylight: written up each hour line where it meets sunset or sunrise, just outside the night,
 // as the clock shows them (lilac in summer, unless summer time is off); not where the line only grazes the daylight.
@@ -1115,6 +1127,39 @@ for (const { x, y, r } of SEASON_MARKS) {
 }
 chart.append(labels);
 
+// ---------- the ecliptic discs ----------
+// With the Planets menu's Ecliptic on (planets.ecliptic): down the right-hand margin, a disc for each month, the whole
+// sky at discTime by the clocks there (summer time in summer) on its 15th, centred on that night's row and dotted to it
+// from beyond the dates. Each is the sky as seen facing the Sun's side, south (north, south of the equator): overhead in
+// the middle and the horizon round the rim, the height falling off evenly to it (azimuthal equidistant), east on the
+// left and west on the right (facing north, the other way round), so the sky turns across a disc the way the hours run
+// across the chart. On it, the ecliptic (the planets' path) above the horizon in the Sun's gold, dashed, and the
+// naked-eye planets that are up, named. Positions are geometric (no refraction), as of date.
+const discTime = 22; // the clock time the ecliptic discs show, in hours
+const ECL_PLANETS = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'];
+const ECL_DISCS = [];
+if (ECL_ON) {
+  for (let y = new Date(START).getUTCFullYear(), m = new Date(START).getUTCMonth(); Date.UTC(y, m, 15) < END; m === 11 ? (m = 0, y++) : m++) {
+    const day = Date.UTC(y, m, 15), d = Math.round((day - START) / DAY) + 1 - (discTime < T0 ? 1 : 0); // (its row: that night's)
+    if (day < START || d < 1 || d > N) continue;
+    // the moment: discTime on the clocks there that day
+    let ms = day + (discTime - STD) * 3.6e6;
+    ms = day + (discTime - zoneOffset(ms)) * 3.6e6;
+    ms = day + (discTime - zoneOffset(ms)) * 3.6e6;
+    const jd = ms / DAY + 2440587.5, f = skyFrame(lstAt(jd), sinLat, cosLat);
+    const altAz = v => [Math.asin(clamp(dot3(f.up, v), -1, 1)) * R2D, mod(Math.atan2(dot3(f.east, v), dot3(f.north, v)) * R2D, 360)];
+    // the ecliptic of date, every degree of longitude, as [alt, az]
+    const eps = (23.439 - 4e-7 * (jd - 2451545)) * D2R;
+    const ecliptic = Array.from({ length: 361 }, (_, l) => altAz([Math.cos(l * D2R), Math.sin(l * D2R) * Math.cos(eps), Math.sin(l * D2R) * Math.sin(eps)]));
+    const planets = ECL_PLANETS.map(id => { const q = Planets.at(id, jd), [alt, az] = altAz(radecVec(q.ra, q.dec)); return { o: PLANETS.find(p => p.id === id), alt, az }; }).filter(p => p.alt > 0);
+    ECL_DISCS.push({ m, d, jd, ecliptic, planets });
+  }
+}
+// their size: as large as the margin allows, from just beyond the dates (and a short leader) to inside the sheet's edge
+// (and the almagest's frame)
+const ECL_X0 = PLOT.x + PLOT.w + 3.2 + measure('22', 'num', 1.9, 0) + 0.8, ECL_RIGHT = 410;
+const ECL_OUT = (ECL_RIGHT - ECL_X0 - 1.6) / 2, ECL_CX = ECL_RIGHT - ECL_OUT;
+
 // ---------- rulers ----------
 const rulers = el('g', { fill: INK });
 for (let h = T0; h <= T1; h++) for (const y of [PLOT.y - 2.2, PLOT.y + PLOT.h + 4.6]) {
@@ -1145,7 +1190,8 @@ for (const side of [-1, 1]) {
   el('path', { d: ticks, stroke: SOFT, 'stroke-width': 0.15, fill: 'none' }, rulers);
   el('path', { d: months, stroke: SOFT, 'stroke-width': 0.32, fill: 'none' }, rulers);
   const s0 = new Date(START);
-  for (let y = s0.getUTCFullYear(), m = s0.getUTCMonth(), first = true; Date.UTC(y, m, 1) < END; m === 11 ? (m = 0, y++) : m++, first = false) {
+  // (on the right, not with the ecliptic discs there: each has its own)
+  for (let y = s0.getUTCFullYear(), m = s0.getUTCMonth(), first = true; Date.UTC(y, m, 1) < END && !(side > 0 && ECL_DISCS.length); m === 11 ? (m = 0, y++) : m++, first = false) {
     const d0 = Math.max(1, Math.round((Date.UTC(y, m, 1) - START) / DAY) + 1 - on), d1 = Math.min(N + 1, Math.round((Date.UTC(y, m + 1, 1) - START) / DAY) + 1 - on), ym = (Y(d0) + Y(d1)) / 2;
     if (d1 - d0 < 8) continue;
     const withYear = (first || m === 0) && N < 400 && (Q.get('from') || Q.get('to'));
@@ -1154,6 +1200,81 @@ for (const side of [-1, 1]) {
   }
 }
 el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h, fill: 'none', stroke: TH.frame, 'stroke-width': STYLE === 'claude-original' ? 0.2 : 0.3 });
+// an ecliptic disc: in its ring (the paper's colour), the night sky with its compass lines, the ecliptic dashed in
+// gold where it's above the horizon, and the planets that are up as dots in their colours, each named beside its dot
+// towards the middle (to the right of a dot on the left half, to the left of one on the right), nudged up or down off
+// the others and kept inside the rim; the compass points in the ring, the month above its top left, and a dotted leader
+// in from beyond the dates on its night's row
+const ECL_MISSES = [];
+const ECL_NAME = 2.2 / (TH.roles.name.scale || 1); // (the planets' names at 2.2 mm, about 6 pt, whatever the style's type)
+// a disc's sky, of radius R at (cx, cy): the night with its compass lines, the ecliptic above the horizon (each stretch
+// running out to the rim where it crosses the horizon), the horizon, and the planets that are up as dots; k, its size
+// (smaller in the key). Its projection, P(alt, az), and the dots' places
+function eclipticSky(g, cx, cy, R, { ecliptic, planets }, k = 1) {
+  const P = (alt, az) => { const r = R * (90 - alt) / 90, a = az * D2R; return [cx + FACING * r * Math.sin(a), cy + FACING * r * Math.cos(a)]; };
+  const id = `ecl${defs.childElementCount}`;
+  el('circle', { cx: f2(cx), cy: f2(cy), r: f2(R) }, el('clipPath', { id }, defs));
+  const inner = el('g', { 'clip-path': `url(#${id})` }, g);
+  el('circle', { cx: f2(cx), cy: f2(cy), r: f2(R), fill: SKY[0] }, inner);
+  el('path', { d: `M${f2(cx - R)} ${f2(cy)}H${f2(cx + R)}M${f2(cx)} ${f2(cy - R)}V${f2(cy + R)}`, stroke: TH.grid[0], 'stroke-width': 0.1 }, inner);
+  let path = '', prev = null, pen = false;
+  const to = ([x, y]) => { path += `${pen ? 'L' : 'M'}${f2(x)} ${f2(y)}`; };
+  for (const q of ecliptic) {
+    if (prev && (prev[0] >= 0) !== (q[0] >= 0)) { const t = prev[0] / (prev[0] - q[0]); to(P(0, prev[1] + t * (mod(q[1] - prev[1] + 180, 360) - 180))); pen = q[0] >= 0; }
+    if (q[0] >= 0) { to(P(q[0], q[1])); pen = true; }
+    prev = q;
+  }
+  const w = k ** 0.5;
+  if (path) el('path', { d: path, fill: 'none', stroke: SUNL.color, 'stroke-width': f2(0.35 * w), 'stroke-dasharray': `${f2(0.9 * w)} ${f2(0.6 * w)}`, 'stroke-linejoin': 'round' }, inner);
+  el('circle', { cx: f2(cx), cy: f2(cy), r: f2(R), fill: 'none', stroke: SOFT, 'stroke-width': f2(0.18 * w) }, g);
+  const dots = planets.map(p => ({ p, at: P(p.alt, p.az) }));
+  for (const { p, at } of dots) el('circle', { cx: f2(at[0]), cy: f2(at[1]), r: f2(0.6 * Math.max(w, 0.7)), fill: p.o.color, stroke: TH.moonEdge, 'stroke-width': 0.15 }, g);
+  return dots;
+}
+// an ecliptic disc: in its ring (the paper's colour), its sky, and each planet named beside its dot towards the middle
+// (to the right of a dot on the left half, to the left of one on the right), nudged up or down off the others and kept
+// inside the rim; the compass points in the ring, the month above its top left, and a dotted leader in from beyond the
+// dates on its night's row (centred on it, or as near as placeEclipticDiscs could, the leader meeting the ring off-centre)
+function eclipticDisc(g, o) {
+  const { m, at, cy } = o, cx = ECL_CX, RW = 2.1, R = ECL_OUT - RW;
+  el('path', { d: `M${f2(ECL_X0)} ${f2(at)}H${f2(cx - Math.sqrt(ECL_OUT ** 2 - (at - cy) ** 2) - 0.5)}`, fill: 'none', stroke: SOFT, 'stroke-width': 0.32, 'stroke-linecap': 'round', 'stroke-dasharray': '0.01 0.9' }, g);
+  el('circle', { cx: f2(cx), cy: f2(cy), r: f2(ECL_OUT), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
+  const dots = eclipticSky(g, cx, cy, R, o);
+  const boxes = dots.map(({ at }) => ({ x: at[0] - 0.7, y: at[1] - 0.7, w: 1.4, h: 1.4 }));
+  const inside = b => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].every(([x, y]) => Math.hypot(x - cx, y - cy) < R - 0.25);
+  const hits = b => boxes.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
+  for (const { p, at } of [...dots].sort((a, b) => ECL_PLANETS.indexOf(a.p.o.id) - ECL_PLANETS.indexOf(b.p.o.id))) {
+    // beside its dot towards the middle, nudged up or down a little; then on its other side; then further up or down
+    const name = nameOf(p.o), w = measure(name, 'name', ECL_NAME, 1), h = 2.2, toward = at[0] < cx;
+    const near = [0, ...Array.from({ length: 20 }, (_, i) => (i % 2 ? -1 : 1) * 0.3 * Math.ceil((i + 1) / 2))];
+    const far = Array.from({ length: 2 * Math.ceil(R / 0.3) }, (_, i) => (i % 2 ? -1 : 1) * 0.3 * (11 + Math.floor(i / 2))).filter(dy => Math.abs(dy) < R);
+    let spot = null;
+    for (const [right, dys] of [[toward, near], [!toward, near], [toward, far], [!toward, far]]) {
+      const x = right ? at[0] + 1 : at[0] - 1 - w;
+      spot = dys.map(dy => ({ right, x, y: at[1] + dy, b: { x, y: at[1] + dy - h / 2, w, h } })).find(c => inside(c.b) && !hits(c.b));
+      if (spot) break;
+    }
+    if (spot) boxes.push(spot.b);
+    else { ECL_MISSES.push(`${MON[m]} ${p.o.id}`); spot = { right: toward, x: toward ? at[0] + 1 : at[0] - 1 - w, y: at[1] }; } // (nowhere clear: beside its dot all the same)
+    text(g, 'name', ECL_NAME, 1, { x: f2(spot.right ? spot.x : spot.x + w), y: f2(spot.y), 'text-anchor': spot.right ? 'start' : 'end', 'dominant-baseline': 'central', fill: p.o.color, ...halo(TH.darkHalo, 0.45) }, name);
+  }
+  // the compass points in the ring, and the month
+  for (const [t, x, y] of COMPASS_AT) text(g, 'num', 1.8, 1, { x: f2(cx + x * (R + RW / 2)), y: f2(cy + y * (R + RW / 2)), 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
+  text(g, 'display', 2.6, 1, { x: f2(cx - ECL_OUT), y: f2(cy - ECL_OUT - 0.6), fill: INK }, MON[m]);
+}
+// the discs' heights: each centred on its row, unless that would take it (and its month) past the chart's top or
+// bottom, as near a range's ends, or onto its neighbours, as it might then be: so moved just enough, but never so far
+// its row misses its ring
+function placeEclipticDiscs() {
+  const top = PLOT.y + ECL_OUT + 3.4, bottom = PLOT.y + PLOT.h - ECL_OUT, gap = 2 * ECL_OUT + 3.4 + 0.6, slack = ECL_OUT - 1.5;
+  for (const o of ECL_DISCS) { o.at = Y(o.d + 0.5); o.cy = clamp(o.at, top, bottom); }
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = ECL_DISCS.length - 2; i >= 0; i--) { const o = ECL_DISCS[i]; o.cy = Math.max(Math.min(o.cy, ECL_DISCS[i + 1].cy - gap), o.at - slack, top); }
+    for (let i = 1; i < ECL_DISCS.length; i++) { const o = ECL_DISCS[i]; o.cy = Math.min(Math.max(o.cy, ECL_DISCS[i - 1].cy + gap), o.at + slack, bottom); }
+  }
+}
+placeEclipticDiscs();
+for (const o of ECL_DISCS) eclipticDisc(el('g'), o);
 
 const RANGE = Q.get('from') || Q.get('to') ? `${dateText(1)} ${new Date(START).getUTCFullYear()} – ${dateText(N)} ${rowDate(N).getUTCFullYear()}` : `${YEAR}`;
 const fmtLat = `${Math.abs(LAT).toFixed(2)}° ${LAT < 0 ? 'S' : 'N'}, ${Math.abs(LON).toFixed(2)}° ${LON < 0 ? 'W' : 'E'}`;
@@ -1170,7 +1291,7 @@ const PLANETS_ON = PLANETS.filter(p => linesOn(p.id.toLowerCase())), planetsHas 
 const MOON_LINES = linesOn('moon'), GC_ON = linesOn('mw-centre'), UPRIGHT_ON = shown('mw-plane.upright');
 const MOONLIT = !!TH.moonlight && MOONLIGHT;
 const KEY_ALL = ['sky', 'planets', 'moon', 'mw', 'messier'];
-const KEY_COLS = KEY_ALL.filter(c => ({ sky: true, planets: PLANETS_ON.length > 0, moon: MOON_LINES || PHASES || MOONLIT, mw: GC_ON || POINTS.length || UPRIGHT_ON, messier: MESSIER_DRAWN.length > 0 })[c]);
+const KEY_COLS = KEY_ALL.filter(c => ({ sky: true, planets: PLANETS_ON.length > 0 || ECL_DISCS.length > 0, moon: MOON_LINES || PHASES || MOONLIT, mw: GC_ON || POINTS.length || UPRIGHT_ON, messier: MESSIER_DRAWN.length > 0 })[c]);
 const COLX = {}, KEY_DRAW = [], KEY_WORDS = Object.fromEntries(KEY_ALL.map(c => [c, []]));
 let KEY_FS = 2.75; // (the rows' words: smaller with five columns, if they must be)
 const colX = c => COLX[c], colEnd = c => COLX[KEY_COLS[KEY_COLS.indexOf(c) + 1]] ?? 412;
@@ -1232,9 +1353,17 @@ if (SUN_NOON) row('sky', 'Glowing line: the Sun highest, its noon by the sundial
   el('rect', { x, y: y - 1.6, width: 10, height: 3.2, fill: 'none', stroke: KEYC.edge || TH.frame, 'stroke-width': 0.15 }, key);
 });
 if (SUNL.lines.rise.length || SUNL.lines.set.length) row('sky', `${W.sun || 'Gold'} chevrons: sunrise and sunset`, onDark(lineIcon(SUNL.color, 'up')));
+// where a line's things are when they're highest: due south (north of the equator), unless one's declination is beyond
+// the latitude, nearer the pole than overhead, when it's north of overhead; how many of decs are
+const beyond = decs => decs.filter(d => (LAT >= 0 ? d > LAT : d < LAT)).length;
+// the planets' declinations through the chart's dates, every 5 days, for those whose highest lines are drawn
+const PLANET_DECS = PLANETS_ON.filter(p => shown(`${p.id.toLowerCase()}.high`)).flatMap(p => Array.from({ length: Math.ceil(N / 5) + 1 }, (_, i) => Planets.at(p.id, JD0 + Math.min(5 * i, N)).dec));
+// the ecliptic discs' words in the key, by the planets: when, which way and how they're drawn
+const ECL_KEY = [`Discs on the right: the sky at ${clock(discTime)} on the 15th, facing ${FACE}`, `(overhead in the middle, the horizon round the edge, ${E_SIDE})`, `${W.sun || 'Gold'} dashes: the planets’ path; nearer the middle, higher in the sky`];
 if (KEY_COLS.includes('planets')) {
   head('planets');
-  if (planetsHas('high')) row('planets', `Solid line: highest in the sky (due ${LAT >= 0 ? 'south' : 'north'})`, onDark(lineIcon(KEYLINE, 'line')));
+  const far = beyond(PLANET_DECS);
+  if (planetsHas('high')) row('planets', `Solid line: highest in the sky (${far === PLANET_DECS.length ? `due ${AWAY}` : far ? `due ${FACE}, or ${AWAY} of overhead` : `due ${FACE}`})`, onDark(lineIcon(KEYLINE, 'line')));
   if (planetsHas('rise')) row('planets', `Up chevrons: rises${LABELS ? ' (named “Rise”)' : ''}`, onDark(lineIcon(KEYLINE, 'up')));
   if (planetsHas('rise')) row('planets', `Down chevrons: sets${LABELS ? ' (named “Set”)' : ''}`, onDark(lineIcon(KEYLINE, 'down')));
   KEY_DRAW.push(() => { // (the planets' names in chips, wrapped to the column once it's placed)
@@ -1260,7 +1389,18 @@ if (KEY_COLS.includes('planets')) {
       x += w + 1.2;
     }
   }
+  // the ecliptic discs: one in small (the one with the most planets up, then the ecliptic highest) beside their words,
+  // three lines a little closer than the rows, below the names (as they must fit above the footer right round the day,
+  // with the names in daylight too)
+  if (ECL_DISCS.length) {
+    const y0 = PLANETS_ON.length ? y + 4.9 : y, top = o => o.planets.length * 100 + Math.max(...o.ecliptic.map(([a]) => a));
+    const icon = ECL_DISCS.reduce((a, b) => (top(b) > top(a) ? b : a));
+    el('circle', { cx: colX('planets') + 5, cy: f2(y0 + 3.3), r: 3.7, fill: 'none', stroke: TH.frame, 'stroke-width': 0.15 }, key);
+    eclipticSky(key, colX('planets') + 5, y0 + 3.3, 3.35, icon, 0.3);
+    ECL_KEY.forEach((t, i) => text(key, 'label', KEY_FS, 0, { x: colX('planets') + 13, y: f2(y0 + i * 3.3 + 0.05), 'dominant-baseline': 'central' }, t));
+  }
   });
+  KEY_WORDS.planets.push(...(ECL_DISCS.length ? ECL_KEY : []));
 }
 if (KEY_COLS.includes('moon')) {
 head('moon');
@@ -1294,8 +1434,8 @@ if (UPRIGHT_ON) row('mw', `Soft band: upright, overhead${LABELS ? '; named by it
 if (SKY_DISCS.length) {
   const roomy = (rowsIn.mw || 0) <= 5, high = ({ f }) => f.up[0] * GC_V[0] + f.up[1] * GC_V[1] + f.up[2] * GC_V[2];
   const keySky = SKY_DISCS.reduce((a, b) => high(b) > high(a) ? b : a);
-  row('mw', `Disc below, joined to its line: ${roomy ? 'the whole sky, the same all along it' : 'its whole sky (N up, E right)'}`, (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
-  if (roomy) row('mw', '(overhead in the middle, the horizon round it; N up, E right)', () => {});
+  row('mw', `Disc below, joined to its line: ${roomy ? 'the whole sky, the same all along it' : `its whole sky (facing ${FACE}, ${E_SIDE})`}`, (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
+  if (roomy) row('mw', `(facing ${FACE}: overhead in the middle, the horizon round it, ${E_SIDE})`, () => {});
 }
 if ((rowsIn.mw || 0) < 7) row('mw', 'Best seen on moonless nights in full darkness', () => {});
 }
@@ -1309,7 +1449,13 @@ if (KEY_COLS.includes('messier')) {
       : `${MESSIER.length} of Messier’s ${Messier.LIST.length} objects`;
   const never = MESSIER.length - MESSIER_DRAWN.length;
   const dash = (x, y) => el('path', { d: `M${x} ${y}H${x + 10}`, stroke: ink, 'stroke-width': f2(0.5 * 0.45 / 1.9), opacity: 0.45, 'stroke-dasharray': '1.3 0.9', fill: 'none' }, key);
-  row('messier', `${W.messier || 'White'} line: highest in the sky (due ${LAT >= 0 ? 'south' : 'north'})${LABELS ? ', named by its number' : ''}`, onDark(lineIcon(ink, 'line', { w: 0.5 })));
+  // (due south, or with those beyond the latitude, nearer the pole than overhead, its own row to say so)
+  const far = beyond(MESSIER_DRAWN.map(o => o.cat.dec)), named = LABELS ? ', named by its number' : '';
+  if (!far || far === MESSIER_DRAWN.length) row('messier', `${W.messier || 'White'} line: highest in the sky (due ${far ? AWAY : FACE})${named}`, onDark(lineIcon(ink, 'line', { w: 0.5 })));
+  else {
+    row('messier', `${W.messier || 'White'} line: highest in the sky${named}`, onDark(lineIcon(ink, 'line', { w: 0.5 })));
+    row('messier', `(due ${FACE}; ${AWAY} of overhead for the ${far} nearest the pole)`, () => {});
+  }
   row('messier', 'Brighter and heavier the higher it gets here', onDark((x, y) => [[0.1, 0, 2.6], [0.45, 3.7, 6.3], [1, 7.4, 10]].forEach(([k, a, b]) =>
     el('path', { d: `M${f2(x + a)} ${y}H${f2(x + b)}`, stroke: ink, 'stroke-width': f2(0.5 * (0.45 + 1.4 * k) / 1.9), opacity: f2(0.2 + 0.8 * k), 'stroke-linecap': 'round' }, key))));
   if (MESSIER_DRAWN.some(o => o.dash)) row('messier', 'Dashed: never 20° up here', onDark(dash));
@@ -1383,5 +1529,5 @@ function registration() {
 }
 if (TH.finish) TH.finish();
 
-window.__ready = { style: STYLE, edition: EDITION, discRow: DISC_ROW, seasons: SEASONS.map(s => `${s.name} ${s.at}`), names: names.length, gcHighest: GC.highest, tiltMin: TILT_MIN, upright: UPRIGHT.map(u => u.text), discs: SKY_DISCS.map(({ x, y }) => [Math.round(x), Math.round(y)]) };
+window.__ready = { style: STYLE, edition: EDITION, eclMisses: ECL_MISSES, ecliptic: ECL_DISCS.map(o => ({ month: MON[o.m], jd: o.jd, planets: o.planets.map(p => `${p.o.id} ${p.alt.toFixed(1)} ${p.az.toFixed(1)}`) })), discRow: DISC_ROW, seasons: SEASONS.map(s => `${s.name} ${s.at}`), names: names.length, gcHighest: GC.highest, tiltMin: TILT_MIN, upright: UPRIGHT.map(u => u.text), discs: SKY_DISCS.map(({ x, y }) => [Math.round(x), Math.round(y)]) };
 })().catch(e => { window.__ready = { error: String(e.stack || e) }; });

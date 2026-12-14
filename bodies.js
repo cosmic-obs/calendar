@@ -477,6 +477,20 @@ function domePlane({ g, f, P, R, disc, bodies }) {
   const [ga, gz] = altAzOf(f, GC.v);
   bodies.push({ name: 'Sgr A*', alt: ga, az: gz, color: GC_COLOR, r: 4, rank: sel === GC ? 9 : 2, picked: sel === GC, dist: Infinity });
 }
+// the ecliptic in the dome (Planets menu, Ecliptic): the planets' path, the Sun's through the year, a great circle tilted
+// by the obliquity of date to the equator, every degree round; above the horizon dashed in the Sun's gold, under it a
+// faint dotted line seen through the ground, the one fading into the other within a couple of degrees of the horizon
+function domeEcliptic({ g, f, P, jd }) {
+  const eps = (23.439 - 4e-7 * (jd - 2451545)) * D2R, pts = [];
+  for (let l = 0; l <= 360; l++) { const c = Math.cos(l * D2R), s = Math.sin(l * D2R); pts.push(altAzOf(f, [c, s * Math.cos(eps), s * Math.sin(eps)])); }
+  const above = a => { const x = clamp((a + 2) / 4, 0, 1); return x * x * (3 - 2 * x); };
+  g.lineCap = 'round';
+  g.setLineDash([1, 4]); g.lineWidth = 1.2; g.strokeStyle = `${rgba(SUN.color, 0.55)}`;
+  strokeRuns(g, pts.map(([a, z]) => [...P(a, z, true), 1 - above(a)]));
+  g.setLineDash([7, 5]); g.lineWidth = 2; g.strokeStyle = SUN.color;
+  strokeRuns(g, pts.map(([a, z]) => [...P(a, z, false), above(a)]));
+  g.setLineDash([]); g.lineCap = 'butt';
+}
 // the Milky Way alone in a small disc of radius R at (cx, cy), as it lies at a moment (f, its horizonFrame), for the
 // sky by the pointer over one of its lines: the night sky as on a map (galaxyDisc, astro.js), its band broadest
 // towards the centre with its line down the middle, then over the horizon's rim the pole that's up as a small cross,
@@ -682,8 +696,14 @@ const GROUPS = {
   planets: {
     id: 'planets', name: 'Planets', depth: 2, labelRank: 0, members: PLANETS, everyone: 'every planet',
     title: 'Each planet: its highest line, rising and setting, height shading and contours, and focus',
+    options: [
+      ['Their path', [
+        ['planets.ecliptic', 'Ecliptic', "The planets' path round the sky, and the Sun's through the year: in the dome, dashed in gold (dotted where it's under the horizon); on the poster, a disc for each month down the right-hand side, the sky at 10 pm on the 15th with the ecliptic and the planets that are up"],
+      ]],
+    ],
     compute: computePlanets,
     settle: computeNearRows,
+    domeSky(dome) { if (SHOW['planets.ecliptic']) domeEcliptic(dome); },
     domeBodies(f, jd) {
       return PLANETS.filter(bodyOn).map(o => {
         const p = Planets.at(o.id, jd), [a, z] = altAzOf(f, radecVec(p.ra, p.dec));

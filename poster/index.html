@@ -141,7 +141,7 @@ svg { display: block; width: 420mm; height: 594mm; }
 
   // ---------- drawing it: poster.js takes a second or two, so the bar and the note show first ----------
   requestAnimationFrame(() => setTimeout(() => {
-    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=ff96e9c20b']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
+    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=3ae7804128']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
   }));
   const waiting = setInterval(() => {
     const r = window.__ready;
