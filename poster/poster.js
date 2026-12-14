@@ -813,6 +813,9 @@ for (const { d, name, at } of shown('seasons') && LABELS ? SEASONS : []) {
 // rising, as the plane stands upright) share one. With Sky discs on in the calendar's Milky Way menu (mw-plane.discs).
 const GC_V = radecVec(GC.ra, GC.dec), POLE_V = radecVec(POLE.ra, POLE.dec), ANTI_ON = POINTS.some(o => o.look === 'anti');
 const DISC_R = 4.4, RING = 2.1, BADGE = DISC_R + RING;
+// The Milky Way's lines all run at the sky's slope: a moment of the turning sky comes a sidereal day later each night,
+// 3 min 56 s earlier by the clock. (mm across, leftwards, for each mm down the sheet)
+const SLOPE = -(24 - 24 / 1.00273790935) * PLOT.w / (T1 - T0) / ROW;
 const SKY_DISCS = [];
 let DISC_K = 1; // (the discs' size)
 if (DISC_ROW) {
@@ -831,13 +834,21 @@ if (DISC_ROW) {
     const low = runs.flat().reduce((a, p) => (p[0] > a[0] ? p : a));
     SKY_DISCS.push({ f: skyFrame(lst, sinLat, cosLat), name, color, anchor: [X(low[1]), Y(low[0] + 0.5)] });
   }
-  // in the order their lines reach down to the row, each as near under its line as the others let it be, as big as
-  // there's room for: across, its share of the sheet's width; down, from just under the hours to its words just clear
-  // of the key's headings (KY, 534), about 31 mm across in its ring
-  SKY_DISCS.sort((a, b) => a.anchor[0] - b.anchor[0]);
-  const n = SKY_DISCS.length, S = Math.min(46, 384 / n), lo = 18 + S / 2, hi = 402 - S / 2, xs = SKY_DISCS.map(o => clamp(o.anchor[0], lo, hi));
+  // as big as there's room for: across, its share of the sheet's width; down, from just under the hours to its words
+  // just clear of the key's headings (KY, 534), about 31 mm across in its ring. Each goes where its line, carried on
+  // down the sheet at its slope, comes to the row (or, if it would leave the chart's side first, under its end), as
+  // near as the others let it be, in that order.
+  const n = SKY_DISCS.length, S = Math.min(46, 384 / n), lo = 18 + S / 2, hi = 402 - S / 2;
   const top = PLOT.y + PLOT.h + 10.5, words = 10.8;
   DISC_K = Math.min((S - 6) / (2 * BADGE), (528.5 - words - top) / (2 * BADGE));
+  const cy = top + BADGE * DISC_K;
+  for (const o of SKY_DISCS) {
+    const [ax, ay] = o.anchor;
+    o.reach = ax + SLOPE * (PLOT.y + PLOT.h - ay) >= PLOT.x - 0.01;
+    o.want = o.reach ? ax + SLOPE * (cy - ay) : ax;
+  }
+  SKY_DISCS.sort((a, b) => a.want - b.want);
+  const xs = SKY_DISCS.map(o => clamp(o.want, lo, hi));
   // runs of discs that would touch, each spread evenly about the middle of where its lines want them
   const runs = [];
   xs.forEach((x, i) => {
@@ -848,9 +859,11 @@ if (DISC_ROW) {
     }
   });
   for (const r of runs) for (let j = 0; j < r.n; j++) xs[r.from + j] = r.at + j * S;
-  SKY_DISCS.forEach((o, i) => Object.assign(o, { x: xs[i], y: top + BADGE * DISC_K }));
-  // (lines whose lowest points are on the same hour, as at the chart's edge, dotted down side by side)
-  SKY_DISCS.forEach((o, i) => { o.drop = o.anchor[0]; for (const p of SKY_DISCS.slice(0, i)) if (Math.abs(p.drop - o.drop) < 1.1) o.drop = p.drop + 1.1; });
+  SKY_DISCS.forEach((o, i) => Object.assign(o, { x: xs[i], y: cy }));
+  // (of the lines dotted straight down, those whose lowest points are on the same hour, as at the chart's edge, side by
+  // side)
+  const down = SKY_DISCS.filter(o => !o.reach);
+  down.forEach((o, i) => { o.drop = o.anchor[0]; for (const p of down.slice(0, i)) if (Math.abs(p.drop - o.drop) < 1.1) o.drop = p.drop + 1.1; });
 }
 // how the Milky Way lies in a disc's sky, in words, as the calendar has them: its tilt (lowest, where the pole on the
 // place's side is highest), and where its centre is (rising in the east, setting in the west)
@@ -860,13 +873,22 @@ const discWords = s => {
   return [tilt < 3 ? 'flat on the horizon' : tilt > 87 ? 'upright, overhead' : `${Math.abs(s.tilt - TILT_MIN) < 0.5 ? 'lowest: ' : ''}tilted ${tilt}°`,
     Math.abs(alt - HORIZON) < 0.6 ? `centre ${z < 180 ? 'rising' : 'setting'} ${dir}` : alt > HORIZON ? `centre ${Math.round(alt)}° up ${dir}` : 'centre down'];
 };
-// a disc under the chart, dotted up to its line's lowest point (broken round the hours under the chart, and marked
-// there with a dot; from the hours, straight to the nearest point of its ring), named, with how the Milky Way lies in it
-function rowDisc(g, { x, y, f, name, color, anchor: [ax, ay], drop }) {
-  const B = PLOT.y + PLOT.h, out = BADGE * DISC_K, dots = { fill: 'none', stroke: color, 'stroke-width': 0.32, 'stroke-linecap': 'round', 'stroke-dasharray': '0.01 0.9' };
-  if (ay < B - 0.8) el('path', { d: `M${f2(ax)} ${f2(ay)}H${f2(drop)}V${f2(B)}`, ...dots }, g);
-  const dx = drop - x, dy = B + 6.8 - y, k = (out + 0.5) / Math.hypot(dx, dy);
-  el('path', { d: `M${f2(drop)} ${f2(B + 6.8)}L${f2(x + dx * k)} ${f2(y + dy * k)}`, ...dots }, g);
+// a disc under the chart, joined to its line where the line is lowest on the sheet (marked there with a dot), the join
+// broken round the hours under the chart. A line that reaches the bottom of the chart if it's carried on down at its
+// slope is carried on so, dashed, past the hours to the disc's ring: off the disc's middle where the others have moved
+// it aside, or, moved too far for that, turning at the hours straight to its ring. A line that would leave the chart's
+// side first (on a night chart, one that ends at the chart's edge or at sunset) is dotted straight down to the hours,
+// then to its ring. Named, with how the Milky Way lies in it.
+function rowDisc(g, { x, y, f, name, color, anchor: [ax, ay], reach, drop }) {
+  const B = PLOT.y + PLOT.h, out = BADGE * DISC_K, R = out + 0.5, on = yy => ax + SLOPE * (yy - ay);
+  const ink = { fill: 'none', stroke: color, 'stroke-width': 0.32, ...(reach ? { 'stroke-dasharray': '1.2 0.8' } : { 'stroke-linecap': 'round', 'stroke-dasharray': '0.01 0.9' }) };
+  if (ay < B - 0.8) el('path', { d: reach ? `M${f2(ax)} ${f2(ay)}L${f2(on(B))} ${f2(B)}` : `M${f2(ax)} ${f2(ay)}H${f2(drop)}V${f2(B)}`, ...ink }, g);
+  // from under the hours: where the slope meets the ring (the nearer of its two crossings), if it does; or the ring's
+  // nearest point
+  const sx = reach ? on(B + 6.8) : drop, sy = B + 6.8, n = Math.hypot(SLOPE, 1), ux = SLOPE / n, uy = 1 / n;
+  const wx = sx - x, wy = sy - y, wu = wx * ux + wy * uy, q = wu * wu - (wx * wx + wy * wy - R * R), along = reach && q >= 0 ? -wu - Math.sqrt(q) : 0;
+  const k = R / Math.hypot(wx, wy), [ex, ey] = along > 0 ? [sx + along * ux, sy + along * uy] : [x + wx * k, y + wy * k];
+  el('path', { d: `M${f2(sx)} ${f2(sy)}L${f2(ex)} ${f2(ey)}`, ...ink }, g);
   el('circle', { cx: f2(ax), cy: f2(ay), r: 0.6, fill: color, stroke: TH.moonEdge, 'stroke-width': 0.15 }, g);
   skyDisc(g, x, y, f, true, DISC_K);
   text(g, 'label', 2.45, 2, { x: f2(x), y: f2(y + out + 3.6), 'text-anchor': 'middle', fill: INK }, name);
@@ -1272,7 +1294,7 @@ if (UPRIGHT_ON) row('mw', `Soft band: upright, overhead${LABELS ? '; named by it
 if (SKY_DISCS.length) {
   const roomy = (rowsIn.mw || 0) <= 5, high = ({ f }) => f.up[0] * GC_V[0] + f.up[1] * GC_V[1] + f.up[2] * GC_V[2];
   const keySky = SKY_DISCS.reduce((a, b) => high(b) > high(a) ? b : a);
-  row('mw', `Disc below, dotted to its line: ${roomy ? 'the whole sky, the same all along it' : 'its whole sky (N up, E right)'}`, (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
+  row('mw', `Disc below, joined to its line: ${roomy ? 'the whole sky, the same all along it' : 'its whole sky (N up, E right)'}`, (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
   if (roomy) row('mw', '(overhead in the middle, the horizon round it; N up, E right)', () => {});
 }
 if ((rowsIn.mw || 0) < 7) row('mw', 'Best seen on moonless nights in full darkness', () => {});
