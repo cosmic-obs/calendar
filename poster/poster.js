@@ -1233,6 +1233,7 @@ for (const hour of [0, 12]) {
 // their size: as large as the margin allows, from just beyond the dates (and a short leader) to inside the sheet's edge
 // (and the almagest's frame)
 const dateWidth = 3.2 + measure('22', 'num', 1.9, 0) + 0.8 + monthSpace;
+const CAPTION_GAP = 2.5; // millimetres from the caption baseline to the outer rim
 const DISC_INSET = 8, DISC_OUT = (margin - DISC_INSET - dateWidth - 1.6) / 2;
 
 // ---------- rulers ----------
@@ -1294,7 +1295,7 @@ el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h, fill: 'none', 
 // an ecliptic disc: in its ring (the paper's colour), the sky with its compass lines, the ecliptic dashed in
 // gold where it's above the horizon, and the planets that are up as dots in their colours, each named beside its dot
 // towards the middle (to the right of a dot on the left half, to the left of one on the right), nudged up or down off
-// the others and kept inside the rim; the compass points in the ring, the month above its top left, and a dotted leader
+// the others and kept inside the rim; the compass points in the ring, the caption centred above it, and a dotted leader
 // in from beyond the dates on its night's row
 const ECL_MISSES = [];
 const ECL_NAME = MIN_TYPE / (TH.roles.name.scale || 1);
@@ -1343,7 +1344,7 @@ function eclipticSky(g, cx, cy, R, { ecliptic, planets, hour, sun, f }, k = 1) {
 }
 // an ecliptic disc: in its ring (the paper's colour), its sky, and each planet named beside its dot towards the middle
 // (to the right of a dot on the left half, to the left of one on the right), nudged up or down off the others and kept
-// inside the rim; the compass points in the ring, the month above its top left, and a dotted leader in from beyond the
+// inside the rim; the compass points in the ring, the caption centred above it, and a dotted leader in from beyond the
 // dates on its night's row (centred on it, or as near as placeEclipticDiscs could, the leader meeting the ring off-centre)
 function eclipticDisc(g, o) {
   const { m, at, cy, hour } = o, RW = 2.7, R = DISC_OUT - RW;
@@ -1389,15 +1390,15 @@ function eclipticDisc(g, o) {
   for (const [t, x, y] of COMPASS_AT) text(g, 'num', 1.8, 1, { x: f2(cx + x * (R + RW / 2)), y: f2(cy + y * (R + RW / 2)), 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
   // Wide uppercase headings can push cross-quarter dates beyond the trim.
   const role = measure(o.caption, 'display', MIN_TYPE, 1) > 2 * DISC_OUT ? 'label' : 'display';
-  const caption = text(g, role, 2.6, 1, { x: f2(cx - DISC_OUT), y: f2(cy - DISC_OUT - 0.6), fill: INK }, o.caption);
+  const caption = text(g, role, 2.6, 1, { x: f2(cx), y: f2(cy - DISC_OUT - CAPTION_GAP), 'text-anchor': 'middle', fill: INK }, o.caption);
   fitText(caption, 2 * DISC_OUT);
 }
 // the discs' heights: each centred on its row, unless that would take it (and its month) past the chart's top or
 // bottom, as near a range's ends, or onto its neighbours, as it might then be: so moved just enough, but never so far
 // its row misses its ring
 function placeEclipticDiscs(discs) {
-  const labelHeight = 3.4, slack = DISC_OUT - 1.5;
-  const top = PLOT.y + DISC_OUT + labelHeight, bottom = PLOT.y + PLOT.h - DISC_OUT, gap = 2 * DISC_OUT + labelHeight + 0.6;
+  const labelHeight = CAPTION_GAP + 2.8, slack = DISC_OUT - 1.5;
+  const top = PLOT.y + DISC_OUT + labelHeight, bottom = PLOT.y + PLOT.h - DISC_OUT, gap = 2 * DISC_OUT + labelHeight + 1.5;
   for (const o of discs) { o.at = Y(o.d + 0.5); o.cy = clamp(o.at, top, bottom); }
   for (let pass = 0; pass < 4; pass++) {
     for (let i = discs.length - 2; i >= 0; i--) { const o = discs[i]; o.cy = Math.max(Math.min(o.cy, discs[i + 1].cy - gap), o.at - slack, top); }
