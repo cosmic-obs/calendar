@@ -656,7 +656,7 @@ const GROUPS = {
     id: 'moon', name: 'Moon', depth: 3, labelRank: 1, members: [MOON],
     title: 'The Moon: its highest line, rising and setting, height shading and contours, focus, its phases and its light',
     options: [
-      ['Markers', [['moon.phases', 'Phases', 'New, first quarter, full and last quarter: a small Moon at each moment (the pointer names it)']]],
+      ['Markers', [['moon.phases', 'Phases', 'New, first quarter, full and last quarter: a small Moon at each moment (the pointer names it), with a small Moon beside each corresponding date on the poster']]],
       ['Sky', [['moon.light', 'Moonlight', 'Stronger as the Moon is fuller and higher']]],
     ],
     compute() { MT = null; moonImgs = {}; MOON.lines = null; computePhases(); },
@@ -698,7 +698,7 @@ const GROUPS = {
     title: 'Each planet: its highest line, rising and setting, height shading and contours, and focus',
     options: [
       ['Their path', [
-        ['planets.ecliptic', 'Ecliptic', "The planets' path round the sky, and the Sun's through the year: in the dome, dashed in gold (dotted where it's under the horizon); on the poster, a disc for each month down the right-hand side, the sky at 10 pm on the 15th with the ecliptic and the planets that are up"],
+        ['planets.ecliptic', 'Ecliptic', "The planets' path round the sky, and the Sun's through the year: in the dome, dashed in gold (dotted where it's under the horizon); on the poster, paired discs for the eight seasonal dates by default or the 15th of each month, noon on the left and midnight on the right (1 pm and 1 am during daylight saving) with the ecliptic, the planets above the horizon and the Sun at noon"],
       ]],
     ],
     compute: computePlanets,
