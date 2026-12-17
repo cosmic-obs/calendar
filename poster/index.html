@@ -99,11 +99,13 @@ svg { display: block; width: 420mm; height: 594mm; }
   <span class="gap"></span>
   <button type="button" class="pill" id="pdf" disabled title="Print it, or save it as a PDF: the paper is set to A2 (420 × 594 mm). In the print dialog, pick Save as PDF as the printer">Save PDF</button>
   <button type="button" class="pill" id="image" disabled title="Save it as a JPEG at 300 dpi (4961 × 7016 pixels), for a printer that wants an image rather than a PDF">Save image</button>
+  <button type="button" class="pill" id="gelato" disabled title="Download a 300 dpi A2 PDF with 4 mm bleed for Gelato">Save Gelato PDF</button>
 </header>
 <main class="desk drawing" id="desk">
   <svg id="poster" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 594" aria-label="The poster"></svg>
 </main>
 <p class="note" id="note" role="status">Drawing the poster…</p>
+<script src="gelato.js?v=b90a2d1f19"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), local = location.protocol === 'file:';
@@ -159,7 +161,7 @@ svg { display: block; width: 420mm; height: 594mm; }
 
   // ---------- drawing it: poster.js takes a second or two, so the bar and the note show first ----------
   requestAnimationFrame(() => setTimeout(() => {
-    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=3c2a964b69']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
+    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=7bca117a19']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
   }));
   const waiting = setInterval(() => {
     const r = window.__ready;
@@ -171,7 +173,7 @@ svg { display: block; width: 420mm; height: 594mm; }
     $('galacticPlane').parentElement.hidden = !r.ecliptic.length;
     $('intermediate').parentElement.hidden = r.discs.length < 2;
     fit();
-    $('pdf').disabled = $('image').disabled = false;
+    $('pdf').disabled = $('image').disabled = $('gelato').disabled = false;
   }, 100);
 
   // a click shows the sheet full size, where it was clicked staying under the pointer; another fits it to the window
@@ -226,10 +228,10 @@ svg { display: block; width: 420mm; height: 594mm; }
     if (String.fromCharCode(...b.slice(6, 11)) === 'JFIF\0') b.set([1, 300 >> 8, 300 & 255, 300 >> 8, 300 & 255], 13);
     return new Blob([b], { type: 'image/jpeg' });
   }
-  $('image').addEventListener('click', async () => {
-    const btn = $('image'), W = 4961, H = 7016;
-    btn.disabled = true;
-    say('Making the image, 4961 × 7016 pixels…');
+  for (const id of ['image', 'gelato']) $(id).addEventListener('click', async () => {
+    const gelato = id === 'gelato', W = 4961, H = 7016;
+    $('image').disabled = $('gelato').disabled = true;
+    say(gelato ? 'Making the Gelato PDF with 4 mm bleed…' : 'Making the image, 4961 × 7016 pixels…');
     try {
       const copy = svg.cloneNode(true);
       copy.setAttribute('width', W); copy.setAttribute('height', H);
@@ -254,14 +256,19 @@ svg { display: block; width: 420mm; height: 594mm; }
       if (!g) throw new Error('no canvas that big');
       g.drawImage(img, 0, 0, W, H);
       URL.revokeObjectURL(url);
-      const jpeg = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.95));
-      if (!jpeg) throw new Error('no canvas that big');
-      save(await at300dpi(jpeg), `${slug()}-300dpi.jpg`);
+      if (gelato) {
+        save(await gelatoPDF(c), slug() + '-gelato.pdf');
+      } else {
+        const jpeg = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.95));
+        if (!jpeg) throw new Error('no canvas that big');
+        save(await at300dpi(jpeg), `${slug()}-300dpi.jpg`);
+      }
       say('');
     } catch (e) {
-      say(`This browser couldn't make an image that big (${e.message}). Save PDF works everywhere; the image needs a computer, ideally in Chrome.`);
+      if (gelato) say(`Gelato PDF failed (${e.message}). Try the hosted poster page in desktop Chrome.`);
+      else say(`This browser couldn't make an image that big (${e.message}). Save PDF works everywhere; the image needs a computer, ideally in Chrome.`);
     }
-    btn.disabled = false;
+    $('image').disabled = $('gelato').disabled = false;
   });
 })();
 </script>

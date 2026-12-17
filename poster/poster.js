@@ -432,8 +432,10 @@ const f2 = v => (Math.round(v * 100) / 100).toString();
 const INK = TH.ink, SOFT = TH.soft, SUMMER = TH.summer, SKY = TH.sky;
 const DAYFILL = TH.paper; // the chart's daylight, behind daylight notes
 // text in one of the style's four roles: its font attributes at a size (w: 0 regular, 1 medium, 2 bold), and its letters
+// SVG units are millimetres. Round above 7 pt so the PDF renderer also clears the minimum.
+const MIN_TYPE = 2.5;
 const fontOf = (role, size, w = 0) => {
-  const r = TH.roles[role], s = size * (r.scale || 1);
+  const r = TH.roles[role], s = Math.max(MIN_TYPE, size * (r.scale || 1));
   return { 'font-family': r.family, 'font-size': f2(s), 'font-weight': r.w[w], 'font-style': r.style, 'letter-spacing': r.ls ? f2(r.ls * s) : null };
 };
 const caseOf = (role, text) => (TH.roles[role].upper ? String(text).toUpperCase() : String(text));
@@ -464,7 +466,10 @@ const CXW = PLOT.w / ((T1 - T0) * 12); // five minutes across
   await new Promise(ok => { link.onload = ok; link.onerror = ok; document.head.append(link); });
   const specs = Object.values(TH.roles).flatMap(r => [...new Set(r.w)].map(w => [`${r.style || 'normal'} ${w} 10px ${r.family.split(',')[0]}`, 'Aa0']));
   specs.push([`${GALAXY_STYLE} ${TH.roles.name.w[1]} 10px ${TH.roles.name.family.split(',')[0]}`, 'Aa0']); // the Milky Way's names
-  await Promise.all([...specs, ...(TH.loads || [])].map(([f, s]) => document.fonts.load(f, s)));
+  await Promise.all([...specs, ...(TH.loads || [])].map(async ([f, s]) => {
+    const faces = await document.fonts.load(f, s);
+    if (!faces.length && matchMedia('print').matches) throw new Error('Missing print font: ' + f);
+  }));
   await document.fonts.ready;
 }
 document.body.style.background = TH.paper;
@@ -627,7 +632,20 @@ if (TH.moonlight && MOONLIGHT) {
       for (let r = 0; r < 3; r++) { const k = ((3 * (d - 1) + r) * cols + i) * 4; img.data.set(rgb, k); img.data[k + 3] = Math.round(255 * a * v ** 1.6); }
     }
     g.putImageData(img, 0, 0);
-    el('image', { href: c.toDataURL(), x: X(T0 - 0.5 / 12), y: PLOT.y, width: PLOT.w * cols / (cols - 1), height: PLOT.h, preserveAspectRatio: 'none', 'clip-path': clip }, chart);
+    // PDF readers may show the five-minute samples as blocks. Smooth across
+    // each night at print resolution, keeping the boundaries between days sharp.
+    const width = PLOT.w * cols / (cols - 1);
+    if (matchMedia('print').matches) {
+      const strip = document.createElement('canvas');
+      strip.width = Math.ceil(width * 300 / 25.4);
+      strip.height = N;
+      strip.getContext('2d').drawImage(c, 0, 0, strip.width, N);
+      c.width = strip.width;
+      c.height = Math.ceil(PLOT.h * 300 / 25.4);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(strip, 0, 0, c.width, c.height);
+    }
+    el('image', { href: c.toDataURL(), x: X(T0 - 0.5 / 12), y: PLOT.y, width, height: PLOT.h, preserveAspectRatio: 'none', 'clip-path': clip }, chart);
   };
   if (ALLDAY && ATMOS) image(deepen(`rgb(${mr}, ${mg}, ${mb})`).match(/\d+/g).map(Number), ma * 0.6, 'url(#day)');
   image([mr, mg, mb], ma, ALLDAY && !ATMOS ? null : 'url(#night)');
@@ -757,7 +775,7 @@ dayNight((col, parent) => {
 
 // ---------- names and notes on the chart, never overlapping each other or crossing a line ----------
 const labels = el('g'), placed = [];
-const NAME_FS = 2.3;
+const NAME_FS = MIN_TYPE;
 function measure(s, role, size, w = 1, style) {
   const t = text(svg, role, size, w, { x: -100, y: -100, 'font-style': style }, s), len = t.getComputedTextLength();
   t.remove();
@@ -1078,7 +1096,7 @@ if (SUN && LABELS) {
   const byLevel = {};
   for (const m of SUN.marks) (byLevel[m.L] ||= []).push(m);
   for (const [L, ms] of Object.entries(byLevel)) {
-    const s = `${L}°`, w = measure(s, 'num', 1.8, 1) + 0.8, h = 2, done = [];
+    const s = `${L}°`, w = measure(s, 'num', 1.8, 1) + 0.8, h = MIN_TYPE, done = [];
     // try them in an order that spreads them out: every so many marks first, then the ones between
     const order = ms.map((m, i) => [m, (i * 7) % ms.length]).sort((p, q) => p[1] - q[1]).map(p => p[0]);
     for (const m of order) {
@@ -1215,7 +1233,7 @@ for (const hour of [0, 12]) {
 // their size: as large as the margin allows, from just beyond the dates (and a short leader) to inside the sheet's edge
 // (and the almagest's frame)
 const dateWidth = 3.2 + measure('22', 'num', 1.9, 0) + 0.8 + monthSpace;
-const DISC_OUT = (margin - 10 - dateWidth - 1.6) / 2;
+const DISC_INSET = 8, DISC_OUT = (margin - DISC_INSET - dateWidth - 1.6) / 2;
 
 // ---------- rulers ----------
 const rulers = el('g', { fill: INK });
@@ -1253,7 +1271,7 @@ for (const side of [-1, 1]) {
       const remaining = Math.min(N - d + 1, (Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) - date) / DAY);
       if (remaining >= 3) {
         monthY = Y(d + Math.min(3, remaining / 2));
-        const size = Math.min(2.9, (dateWidth - 2.7) / measure(label, 'display', 1, 2));
+        const size = Math.min(2.9, (dateWidth - 2.7) * 3 / measure(label, 'display', 3, 2));
         text(rulers, 'display', size, 2, { x: f2(edge + side * 2.3), y: f2(monthY), 'text-anchor': anchor, 'dominant-baseline': 'central', fill: INK }, label);
       }
     }
@@ -1279,7 +1297,7 @@ el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h, fill: 'none', 
 // the others and kept inside the rim; the compass points in the ring, the month above its top left, and a dotted leader
 // in from beyond the dates on its night's row
 const ECL_MISSES = [];
-const ECL_NAME = 2.2 / (TH.roles.name.scale || 1); // (the planets' names at 2.2 mm, about 6 pt, whatever the style's type)
+const ECL_NAME = MIN_TYPE / (TH.roles.name.scale || 1);
 // Noon fades from a pale zenith to the chart's daylight blue at the horizon.
 if (ECL_ON) {
   const gradient = el('radialGradient', { id: 'noonSky' }, defs);
@@ -1328,8 +1346,8 @@ function eclipticSky(g, cx, cy, R, { ecliptic, planets, hour, sun, f }, k = 1) {
 // inside the rim; the compass points in the ring, the month above its top left, and a dotted leader in from beyond the
 // dates on its night's row (centred on it, or as near as placeEclipticDiscs could, the leader meeting the ring off-centre)
 function eclipticDisc(g, o) {
-  const { m, at, cy, hour } = o, RW = 2.1, R = DISC_OUT - RW;
-  const side = hour === 12 ? -1 : 1, cx = 210 + side * (200 - DISC_OUT);
+  const { m, at, cy, hour } = o, RW = 2.7, R = DISC_OUT - RW;
+  const side = hour === 12 ? -1 : 1, cx = 210 + side * (210 - DISC_INSET - DISC_OUT);
   const x0 = side < 0 ? PLOT.x - dateWidth - phaseWidth : PLOT.x + PLOT.w + dateWidth;
   const rim = cx - side * (Math.sqrt(DISC_OUT ** 2 - (at - cy) ** 2) + 0.5);
   el('path', { d: `M${f2(x0)} ${f2(at)}H${f2(rim)}`, fill: 'none', stroke: SOFT, 'stroke-width': 0.32, 'stroke-linecap': 'round', 'stroke-dasharray': '0.01 0.9' }, g);
@@ -1341,7 +1359,7 @@ function eclipticDisc(g, o) {
   const hits = b => boxes.some(o => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h);
   for (const { p, at, color } of [...dots].sort((a, b) => ECL_PLANETS.indexOf(a.p.o.id) - ECL_PLANETS.indexOf(b.p.o.id))) {
     // beside its dot towards the middle, nudged up or down a little; then on its other side; then further up or down
-    const name = nameOf(p.o), w = measure(name, 'name', ECL_NAME, 1), h = 2.2, toward = at[0] < cx;
+    const name = nameOf(p.o), w = measure(name, 'name', ECL_NAME, 1), h = MIN_TYPE + 0.15, toward = at[0] < cx;
     const near = [0, ...Array.from({ length: 20 }, (_, i) => (i % 2 ? -1 : 1) * 0.3 * Math.ceil((i + 1) / 2))];
     const far = Array.from({ length: 2 * Math.ceil(R / 0.3) }, (_, i) => (i % 2 ? -1 : 1) * 0.3 * (11 + Math.floor(i / 2))).filter(dy => Math.abs(dy) < R);
     let spot = null;
@@ -1350,14 +1368,29 @@ function eclipticDisc(g, o) {
       spot = dys.map(dy => ({ right, x, y: at[1] + dy, b: { x, y: at[1] + dy - h / 2, w, h } })).find(c => inside(c.b) && !hits(c.b));
       if (spot) break;
     }
+    // Near the top or bottom of a disc, a longer name may only fit above
+    // or below its dot. Find the closest clear rectangle across the full chord.
+    if (!spot) {
+      let best = Infinity;
+      for (let dy = -R + 0.25 + h / 2; dy < R - 0.25 - h / 2; dy += 0.3) {
+        const half = Math.sqrt((R - 0.25) ** 2 - (Math.abs(dy) + h / 2) ** 2);
+        for (let x = cx - half; x + w <= cx + half; x += 0.3) {
+          const y = cy + dy, b = { x, y: y - h / 2, w, h };
+          const distance = Math.hypot(x + w / 2 - at[0], y - at[1]);
+          if (distance < best && !hits(b)) { best = distance; spot = { right: true, x, y, b }; }
+        }
+      }
+    }
     if (spot) boxes.push(spot.b);
     else { ECL_MISSES.push(`${MON[m]} ${p.o.id}`); spot = { right: toward, x: toward ? at[0] + 1 : at[0] - 1 - w, y: at[1] }; } // (nowhere clear: beside its dot all the same)
     text(g, 'name', ECL_NAME, 1, { x: f2(spot.right ? spot.x : spot.x + w), y: f2(spot.y), 'text-anchor': spot.right ? 'start' : 'end', 'dominant-baseline': 'central', fill: color, ...halo(hour === 12 ? DAYFILL : TH.darkHalo, 0.45) }, name);
   }
   // the compass points in the ring, and the month
   for (const [t, x, y] of COMPASS_AT) text(g, 'num', 1.8, 1, { x: f2(cx + x * (R + RW / 2)), y: f2(cy + y * (R + RW / 2)), 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
-  const size = Math.min(2.6, 2 * DISC_OUT / measure(o.caption, 'display', 1));
-  text(g, 'display', size, 1, { x: f2(cx - DISC_OUT), y: f2(cy - DISC_OUT - 0.6), fill: INK }, o.caption);
+  // Wide uppercase headings can push cross-quarter dates beyond the trim.
+  const role = measure(o.caption, 'display', MIN_TYPE, 1) > 2 * DISC_OUT ? 'label' : 'display';
+  const caption = text(g, role, 2.6, 1, { x: f2(cx - DISC_OUT), y: f2(cy - DISC_OUT - 0.6), fill: INK }, o.caption);
+  fitText(caption, 2 * DISC_OUT);
 }
 // the discs' heights: each centred on its row, unless that would take it (and its month) past the chart's top or
 // bottom, as near a range's ends, or onto its neighbours, as it might then be: so moved just enough, but never so far
@@ -1420,7 +1453,12 @@ function trackSample(g, x, y, o, day = false) {
 
 function fitText(t, width) {
   const length = t.getComputedTextLength();
-  if (length > width) t.setAttribute('font-size', f2(+t.getAttribute('font-size') * width / length));
+  if (length <= width) return;
+  t.setAttribute('font-size', f2(Math.max(MIN_TYPE, +t.getAttribute('font-size') * width / length)));
+  if (t.getComputedTextLength() > width) {
+    t.setAttribute('textLength', width);
+    t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+  }
 }
 const guide = el('g', { transform: `translate(${LEFT} 534.6)` }, key);
 const locationLabel = text(guide, 'display', 4.8, 2, { x: 0, y: 0, 'dominant-baseline': 'central' }, `${PLACE.name} · ${RANGE}`);
@@ -1657,11 +1695,14 @@ if (ECL_DISCS.length || SKY_DISCS.length) {
 // four editions' layers are combined. Allow for the style's own type widths.
 const widths = cols.map(g => g.getBBox().width);
 const total = widths.reduce((a, b) => a + b, 0);
+// Compress horizontally only if the combined key would take type below 7 pt.
 const scale = Math.min(1, (WIDTH - 7 * (cols.length - 1)) / total);
+const minKey = Math.min(...cols.flatMap(g => [...g.querySelectorAll('text')].map(t => +t.getAttribute('font-size'))));
+const scaleY = Math.max(scale, MIN_TYPE / minKey);
 const gap = (WIDTH - total * scale) / Math.max(3, cols.length - 1);
 let x = LEFT + (WIDTH - total * scale - (cols.length - 1) * gap) / 2;
 for (const [i, g] of cols.entries()) {
-  g.setAttribute('transform', `translate(${x} 543) scale(${scale})`);
+  g.setAttribute('transform', `translate(${x} 543) scale(${scale} ${scaleY})`);
   x += widths[i] * scale + gap;
 }
 
