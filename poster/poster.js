@@ -894,10 +894,21 @@ if (DISC_ROW) {
   });
   for (const r of runs) for (let j = 0; j < r.n; j++) xs[r.from + j] = r.at + j * S;
   SKY_DISCS.forEach((o, i) => Object.assign(o, { x: xs[i], y: cy }));
-  if (intermediate) for (let i = 1; i < n; i++) {
-    const a = SKY_DISCS[i - 1], b = SKY_DISCS[i];
-    const lst = mod(a.lst + mod(b.lst - a.lst, 24) / 2, 24);
-    BETWEEN.push({ x: (a.x + b.x) / 2, y: cy, f: skyFrame(lst, sinLat, cosLat), lst });
+  if (intermediate) {
+    // Split each arc of the turning sky evenly. The space before the first
+    // named view continues the rotation from the last one in the row.
+    const radius = BADGE * DISC_K, small = radius * MID_SCALE, gap = 5;
+    for (let i = 0; i < n; i++) {
+      const a = SKY_DISCS[(i + n - 1) % n], b = SKY_DISCS[i];
+      const left = i ? a.x + radius : 42, right = b.x - radius;
+      const count = clamp(Math.floor((right - left - gap) / (2 * small + gap)), 0, 2);
+      const step = (right - left + 2 * small) / (count + 1);
+      const arc = mod(b.lst - a.lst, 24);
+      for (let j = 1; j <= count; j++) {
+        const lst = mod(a.lst + arc * j / (count + 1), 24);
+        BETWEEN.push({ x: left - small + step * j, y: cy, f: skyFrame(lst, sinLat, cosLat), lst });
+      }
+    }
   }
   // (of the lines dotted straight down, those whose lowest points are on the same hour, as at the chart's edge, side by
   // side)
@@ -1517,7 +1528,7 @@ if (UPRIGHT_ON) row('mw', `Soft band: upright, overhead${LABELS ? '; named by it
 if (SKY_DISCS.length) {
   const roomy = (rowsIn.mw || 0) <= 5, high = ({ f }) => f.up[0] * GC_V[0] + f.up[1] * GC_V[1] + f.up[2] * GC_V[2];
   const keySky = SKY_DISCS.reduce((a, b) => high(b) > high(a) ? b : a);
-  row('mw', BETWEEN.length ? 'Smaller discs show the sky halfway between the named views' : `Disc below, joined to its line: ${roomy ? 'the whole sky, the same all along it' : `its whole sky (facing ${FACE}, ${E_SIDE})`}`, (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
+  row('mw', BETWEEN.length ? 'Smaller discs trace the rotation between named views' : `Disc below, joined to its line: ${roomy ? 'the whole sky, the same all along it' : `its whole sky (facing ${FACE}, ${E_SIDE})`}`, (x, y) => skyDisc(el('g', { transform: `translate(${x + 5} ${y}) scale(0.5)` }, key), 0, 0, keySky.f, false));
   if (roomy) row('mw', `(facing ${FACE}: overhead in the middle, the horizon round it, ${E_SIDE})`, () => {});
 }
 if ((rowsIn.mw || 0) < 7) row('mw', 'Best seen on moonless nights in full darkness', () => {});
