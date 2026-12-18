@@ -144,7 +144,7 @@ const skyFrame = (lstH, sinLat, cosLat) => {
 // anticentre and the pole that's up ([x, y, height in degrees]); tilt, the plane's angle to the horizon. In the disc's
 // units, radius 1 and y down: what's under the horizon falls outside the rim, to be clipped. cell(x, y, px) says what's
 // at a point, for drawing in pixels (px, a pixel's size in those units): 'line', 'core', 'band' or null.
-function galaxyDisc(f, gc, pole) {
+function galaxyDisc(f, gc, pole, halfWidth = null) {
   const xy = v => {
     const alt = Math.asin(clamp(dot3(f.up, v), -1, 1)) * R2D, az = Math.atan2(dot3(f.east, v), dot3(f.north, v)), r = (90 - alt) / 90;
     return [r * Math.sin(az), -r * Math.cos(az), alt];
@@ -154,7 +154,7 @@ function galaxyDisc(f, gc, pole) {
   const e2 = [pole[1] * e1[2] - pole[2] * e1[1], pole[2] * e1[0] - pole[0] * e1[2], pole[0] * e1[1] - pole[1] * e1[0]];
   const dir = (l, b) => { const cl = Math.cos(l * D2R), sl = Math.sin(l * D2R), cb = Math.cos(b * D2R), sb = Math.sin(b * D2R); return [0, 1, 2].map(j => cb * (cl * e1[j] + sl * e2[j]) + sb * pole[j]); };
   // the band's half-width: 13° towards the centre, where the Milky Way is broad and bright, down to 4.5° away from it
-  const half = l => { const c = (1 + Math.cos(l * D2R)) / 2; return 4.5 + 8.5 * c * c; };
+  const half = halfWidth || (l => { const c = (1 + Math.cos(l * D2R)) / 2; return 4.5 + 8.5 * c * c; });
   // the plane every 2°, kept where its band could reach above the horizon: a stretch of it, or (lying round the
   // horizon) all the way round
   const L = Array.from({ length: 180 }, (_, i) => 2 * i), keep = L.map(l => dot3(f.up, dir(l, 0)) > Math.sin(-(half(l) + 3) * D2R));
@@ -168,7 +168,7 @@ function galaxyDisc(f, gc, pole) {
   const polys = w => runs.flatMap(run => (full ? [edge(run, w), edge(run, -w)] : [[...edge(run, w), ...edge(run, -w).reverse()]]));
   const poleUp = dot3(f.up, pole) >= 0 ? pole : pole.map(x => -x);
   return {
-    band: polys(1), core: polys(0.45), line: runs.map(run => edge(run, 0)),
+    contours: polys, band: polys(1), core: polys(0.45), line: runs.map(run => edge(run, 0)),
     centre: xy(gc), anti: xy(gc.map(x => -x)), pole: xy(poleUp),
     tilt: 90 - Math.abs(Math.asin(clamp(dot3(f.up, pole), -1, 1)) * R2D),
     cell(x, y, px) {

@@ -52,7 +52,7 @@ const Planets = (() => {
     return [mod(ra + (3.075 + 1.336 * Math.sin(a) * Math.tan(d)) * years / 3600, 24), dec + 20.04 * Math.cos(a) * years / 3600];
   }
   // A planet at a moment (JD, UT), seen from Earth's centre:
-  //   ra (hours) and dec (degrees) of date; dist from Earth and r from the Sun (au);
+  //   ra (hours) and dec (degrees) of date; dist from Earth, r from the Sun, sunDist from Earth to the Sun (au);
   //   elong: degrees from the Sun, positive when east of it (an evening object), negative when west (a morning one);
   //   phase angle (degrees), lit fraction, magnitude, and diam, its apparent diameter (arcseconds)
   function at(id, jd) {
@@ -68,10 +68,18 @@ const Planets = (() => {
     const east = mod(Math.atan2(g[1], g[0]) - Math.atan2(-earth[1], -earth[0]), 2 * Math.PI) < Math.PI;
     const phase = Math.acos(clamp((r * r + dist * dist - R * R) / (2 * r * dist), -1, 1)) * R2D;
     return {
-      ra, dec, dist, r, elong: east ? elong : -elong, phase, lit: (1 + Math.cos(phase * D2R)) / 2,
+      ra, dec, dist, r, sunDist: R, elong: east ? elong : -elong, phase, lit: (1 + Math.cos(phase * D2R)) / 2,
       mag: p.mag(5 * Math.log10(r * dist), phase), diam: p.size / dist,
     };
   }
-  return { LIST, at, precess };
+  // The printed symbols are much larger than the apparent discs. A visual
+  // overlap alone cannot establish a transit. Compare angular radii in degrees.
+  function transitsSun(id, position) {
+    const { dist, sunDist, elong, diam } = position;
+    if (!BY_ID[id].inner || dist >= sunDist) return false;
+    const solarRadius = Math.asin(695700 / (149597870.7 * sunDist)) * R2D;
+    return Math.abs(elong) <= solarRadius + diam / 7200;
+  }
+  return { LIST, at, precess, transitsSun };
 })();
 if (typeof module !== 'undefined') module.exports = Planets;

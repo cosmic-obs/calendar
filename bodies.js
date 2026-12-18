@@ -328,8 +328,7 @@ function computePlanets() {
     }
   }
 }
-// the runs of rows when Mercury or Venus is nearer than the Sun, where its lines are drawn over the Sun's (where they
-// cross it, it's passing in front); the rest of the time, and for the other planets, under it
+// Draw Mercury and Venus above the solar noon line during runs when they are nearer than the Sun.
 function computeNearRows() {
   if (!ALLDAY) return;
   const st = SUN.transit;
@@ -338,7 +337,8 @@ function computeNearRows() {
     if (!o.inner) continue;
     let start = 0;
     for (let d = 1; d <= N + 1; d++) {
-      const near = d <= N && Planets.at(o.id, jdAt(d, st[d])).dist < 1;
+      const position = d <= N && Planets.at(o.id, jdAt(d, st[d]));
+      const near = position && position.dist < position.sunDist;
       if (near && !start) start = d;
       else if (!near && start) { o.nearRows.push([start, d - 1]); start = 0; }
     }
