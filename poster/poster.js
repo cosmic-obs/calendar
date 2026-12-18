@@ -159,8 +159,8 @@ const LAT = PLACE.lat, LON = PLACE.lon, sinLat = Math.sin(LAT * D2R), cosLat = M
 // the sky discs' turn (the Milky Way's under the chart, and the ecliptic's down its side): the sky as seen facing the
 // Sun's side of it, so the sky turns across a disc the way the hours run across the chart, left to right. North of the
 // equator, facing south: north at the top and east on the left (FACING -1); south of it, facing north: north at the
-// bottom and east on the right (FACING 1). The way faced, and which side east is on, for the key.
-const FACING = LAT >= 0 ? -1 : 1, FACE = LAT >= 0 ? 'south' : 'north', E_SIDE = FACING < 0 ? 'left' : 'right';
+// bottom and east on the right (FACING 1).
+const FACING = LAT >= 0 ? -1 : 1, FACE = LAT >= 0 ? 'south' : 'north';
 // a disc's x and y from galaxyDisc's (astro.js: north up and east on the right, as on a map)
 const turnXY = ([x, y]) => (FACING < 0 ? [-x, y] : [x, -y]);
 const zoneFmt = new Intl.DateTimeFormat('en-US', { timeZone: PLACE.zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
@@ -442,6 +442,22 @@ const caseOf = (role, text) => (TH.roles[role].upper ? String(text).toUpperCase(
 const text = (parent, role, size, w, attrs, s) => el('text', { ...fontOf(role, size, w), ...attrs }, parent, caseOf(role, s));
 const clock = h => (TH.clock ? TH.clock(hm(h)) : hm(h));
 const nameOf = o => (TH.glyphs?.[o.id] ? `${TH.glyphs[o.id]} ${o.id}` : o.id);
+// Shape identifies each planet even when the ink changes in daylight or
+// the poster is printed in monochrome. Use the same upright marks on lines, discs and the key.
+const planetShapes = {
+  Mercury: 'M-0.74 0a0.74 0.74 0 1 0 1.48 0a0.74 0.74 0 1 0 -1.48 0',
+  Venus: 'M0 -1.12L0.95 0L0 1.12L-0.95 0Z',
+  Mars: 'M0 -1.08L1 0.78H-1Z',
+  Jupiter: 'M-0.84 -0.84H0.84V0.84H-0.84Z',
+  Saturn: 'M-1.48 0.45L-0.8 0.07A0.81 0.81 0 0 1 0.69 -0.43L1.48 -0.45L0.8 -0.07A0.81 0.81 0 0 1 -0.69 0.43Z',
+  Uranus: 'M-0.33 -1H0.33V-0.33H1V0.33H0.33V1H-0.33V0.33H-1V-0.33H-0.33Z',
+  Neptune: 'M-1 -0.85H-0.6V0H-0.22V-1.08H0.22V0H0.6V-0.85H1V0.44H0.22V1.08H-0.22V0.44H-1Z',
+};
+function planetMark(g, x, y, planet, color, scale = 1, attrs = {}) {
+  const mark = el('path', { d: planetShapes[planet.id], transform: `translate(${f2(x)} ${f2(y)}) scale(${f2(scale)})`,
+    fill: color, stroke: TH.moonEdge, 'stroke-width': 0.2, 'stroke-linejoin': 'round', 'data-planet': planet.id, ...attrs }, g);
+  el('title', {}, mark, planet.id);
+}
 const rng = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 // the zone's name for its standard time (GMT, EST, …), or the offset from UTC
 const STD_NAME = (() => {
@@ -457,7 +473,9 @@ const ECL_ON = shown('planets.ecliptic'), seasonal = Q.get('discs') !== 'monthly
 const SHOW_PLANE = ECL_ON && Q.get('galacticPlane') !== '0';
 const monthSpace = ECL_ON && seasonal ? 2.5 : 0;
 const margin = ECL_ON ? 45 + monthSpace : 42, phaseWidth = PHASES && ECL_ON ? 4.5 : 0;
-const PLOT = { x: margin + phaseWidth, y: 24, w: 420 - 2 * margin - phaseWidth, h: DISC_ROW ? 452 : 494 };
+// The compact key leaves room for taller date rows, with or without the row of sky discs.
+const GUIDE_Y = 547, PLOT_TOP = 24;
+const PLOT = { x: margin + phaseWidth, y: PLOT_TOP, w: 420 - 2 * margin - phaseWidth, h: GUIDE_Y - PLOT_TOP - (DISC_ROW ? 59 : 17) };
 const X = t => PLOT.x + (t - T0) / (T1 - T0) * PLOT.w, Y = d => PLOT.y + (d - 1) / N * PLOT.h, ROW = PLOT.h / N;
 const CXW = PLOT.w / ((T1 - T0) * 12); // five minutes across
 // the style's fonts, every weight and style it uses loaded before anything is measured
@@ -481,7 +499,8 @@ el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h }, plotClip);
 // The styles' textures are drawn as shapes and lines, or as copies of one image: Chrome paints SVG patterns at this
 // scale far too slowly.
 // the engraver's hatching (the almagest): lines across a box at an angle, s apart, for clipping to a band
-function hatchLines(angle, s, b = { x: PLOT.x, y: PLOT.y, w: PLOT.w, h: PLOT.h }) {
+function hatchLines(angle, s) {
+  const b = PLOT;
   const a = angle * D2R, ux = Math.cos(a), uy = Math.sin(a), cx = b.x + b.w / 2, cy = b.y + b.h / 2, R = Math.hypot(b.w, b.h) / 2;
   let d = '';
   for (let k = -R; k <= R; k += s) { const px = cx - uy * k, py = cy + ux * k; d += `M${f2(px - ux * R)} ${f2(py - uy * R)}L${f2(px + ux * R)} ${f2(py + uy * R)}`; }
@@ -525,6 +544,8 @@ el('path', { d: `M${PLOT.x} ${PLOT.y}h${PLOT.w}v${PLOT.h}h${-PLOT.w}Z${bandPath(
 // a deeper shade of a colour (#hex, or rgb() or rgba() keeping its alpha), its lightness about halved: for a line
 // through the daylight, where the pale ones would be lost on the paper
 function deepen(c) {
+  if (TH.sunShade === false) return c; // toner-saver uses dark inks on white throughout
+  if (c[0] === '#' && c.length === 4) c = '#' + [...c.slice(1)].map(ch => ch + ch).join('');
   const v = c.startsWith('#') ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : c.match(/[\d.]+/g).map(Number), a = v[3];
   const [r, g, b] = v.slice(0, 3).map(u => u / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, k = mx - mn;
   const h = !k ? 0 : mx === r ? mod((g - b) / k, 6) : mx === g ? (b - r) / k + 2 : (r - g) / k + 4, s = k ? k / (1 - Math.abs(2 * l - 1)) : 0;
@@ -777,7 +798,7 @@ dayNight((col, parent) => {
 const labels = el('g'), placed = [];
 const NAME_FS = MIN_TYPE;
 function measure(s, role, size, w = 1, style) {
-  const t = text(svg, role, size, w, { x: -100, y: -100, 'font-style': style }, s), len = t.getComputedTextLength();
+  const t = text(svg, role, size, w, { x: -100, y: -100, 'font-style': style || TH.roles[role].style }, s), len = t.getComputedTextLength();
   t.remove();
   return len;
 }
@@ -886,7 +907,7 @@ if (DISC_ROW) {
   const share = intermediate ? 1 + MID_SCALE : 1, slot = Math.min(intermediate ? 38 : 46, 384 / (1 + (n - 1) * share));
   const S = slot * share, lo = 18 + slot / 2, hi = 402 - slot / 2;
   const top = PLOT.y + PLOT.h + 10.5, words = 10.8;
-  DISC_K = Math.min((slot - 6) / (2 * BADGE), (528.5 - words - top) / (2 * BADGE));
+  DISC_K = Math.min((slot - 6) / (2 * BADGE), (GUIDE_Y - 6.5 - words - top) / (2 * BADGE));
   const cy = top + BADGE * DISC_K;
   for (const o of SKY_DISCS) {
     const [ax, ay] = o.anchor;
@@ -958,7 +979,7 @@ function rowDisc(g, { x, y, f, name, color, anchor: [ax, ay], reach, drop }) {
   const k = R / Math.hypot(wx, wy), [ex, ey] = along > 0 ? [sx + along * ux, sy + along * uy] : [x + wx * k, y + wy * k];
   el('path', { d: `M${f2(sx)} ${f2(sy)}L${f2(ex)} ${f2(ey)}`, ...ink }, g);
   el('circle', { cx: f2(ax), cy: f2(ay), r: 0.6, fill: color, stroke: TH.moonEdge, 'stroke-width': 0.15 }, g);
-  skyDisc(g, x, y, f, true, DISC_K);
+  skyDisc(g, x, y, f, DISC_K);
   text(g, 'label', 2.45, 2, { x: f2(x), y: f2(y + out + 3.6), 'text-anchor': 'middle', fill: INK }, name);
   discWords(galaxyDisc(f, GC_V, POLE_V)).forEach((w, i) => text(g, 'label', 2.3, 0, { x: f2(x), y: f2(y + out + 6.9 + 3.1 * i), 'text-anchor': 'middle', fill: SOFT }, w));
 }
@@ -1004,7 +1025,7 @@ function galacticMark(g, x, y, key, scale = 1, angle = 0, altitude = 0) {
     return [x + length * scale * Math.sin(angle * D2R), y - length * scale * Math.cos(angle * D2R)];
   }
 }
-function galacticMarkers(g, s, f, cx, cy, radius, scale, record, minAltitude = 0) {
+function galacticMarkers(g, s, f, cx, cy, radius, scale, minAltitude = 0) {
   const poleKey = (dot3(f.up, POLE_V) >= 0) === (LAT >= 0) ? 'mw-npole' : 'mw-spole';
   let cap;
   for (const [point, key] of [[s.pole, poleKey], [s.centre, GC.key]]) {
@@ -1013,7 +1034,7 @@ function galacticMarkers(g, s, f, cx, cy, radius, scale, record, minAltitude = 0
     const [x, y] = turnXY([u, v]);
     const r = radius / Math.max(1, Math.hypot(x, y));
     const angle = key === poleKey ? Math.atan2(x, -y) * R2D : 0;
-    if (record) discMarks.add(key);
+    discMarks.add(key);
     const tip = galacticMark(g, cx + r * x, cy + r * y, key, scale, angle, alt);
     if (tip) cap = tip;
   }
@@ -1033,9 +1054,9 @@ function compassLabels(g, cx, cy, radius, size, cap) {
       'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
   }
 }
-function skyDisc(g, cx, cy, f, ring = true, k = 1) {
-  const s = galaxyDisc(f, GC_V, POLE_V, planeHalfWidth), RW = ring ? Math.max(3.45, RING * Math.sqrt(k)) : RING, OUT = BADGE * k, R = OUT - RW, m = k ** 0.75, w = k ** 0.6, at = p => { const [x, y] = turnXY(p); return [cx + R * x, cy + R * y]; }, P = p => at(p).map(f2).join(' ');
-  if (ring) el('circle', { cx: f2(cx), cy: f2(cy), r: f2(OUT), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
+function skyDisc(g, cx, cy, f, k) {
+  const s = galaxyDisc(f, GC_V, POLE_V, planeHalfWidth), RW = Math.max(3.45, RING * Math.sqrt(k)), OUT = BADGE * k, R = OUT - RW, m = k ** 0.75, w = k ** 0.6, at = p => { const [x, y] = turnXY(p); return [cx + R * x, cy + R * y]; }, P = p => at(p).map(f2).join(' ');
+  el('circle', { cx: f2(cx), cy: f2(cy), r: f2(OUT), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
   const id = `sky${defs.childElementCount}`;
   el('circle', { cx: f2(cx), cy: f2(cy), r: R }, el('clipPath', { id }, defs));
   const inner = el('g', { 'clip-path': `url(#${id})` }, g);
@@ -1043,8 +1064,8 @@ function skyDisc(g, cx, cy, f, ring = true, k = 1) {
   el('path', { d: `M${f2(cx - R)} ${f2(cy)}H${f2(cx + R)}M${f2(cx)} ${f2(cy - R)}V${f2(cy + R)}`, stroke: TH.grid[0], 'stroke-width': 0.1 }, inner);
   drawPlane(inner, s, P, TH.gc);
   el('circle', { cx: f2(cx), cy: f2(cy), r: R, fill: 'none', stroke: SOFT, 'stroke-width': f2(0.18 * w) }, g);
-  const cap = galacticMarkers(g, s, f, cx, cy, R, Math.min(1.05, m), ring, -1.5);
-  if (ring) compassLabels(g, cx, cy, OUT - 1.35, 1.55 * Math.sqrt(k), cap);
+  const cap = galacticMarkers(g, s, f, cx, cy, R, Math.min(1.05, m), -1.5);
+  compassLabels(g, cx, cy, OUT - 1.35, 1.55 * Math.sqrt(k), cap);
 }
 // the hours again in the daylight: written up each hour line where it meets sunset or sunrise, just outside the night,
 // as the clock shows them (lilac in summer, unless summer time is off); not where the line only grazes the daylight.
@@ -1113,7 +1134,11 @@ for (let k = 4; k <= 64; k += 4) NUDGE.push(k, -k);
 // texts: the name, then shorter ones to fall back on where it won't fit
 function nameGaps(o, kind, base, id, shorter = []) {
   if (!LABELS) return o.lines[kind].map(() => []);
-  const texts = [kind === 'transit' ? base : `${base} ${kind === 'rise' ? 'Rise' : 'Set'}`, ...shorter].map(s => ({ text: caseOf('name', s), half: measure(s, 'name', NAME_FS, 1, o.galaxy ? GALAXY_STYLE : null) / 2 + 1 })), every = 130;
+  // Reserve the symbol and name together, including when checking other lines and Moon chevrons.
+  const lead = PLANETS.includes(o) ? 3.4 : 0, every = 130;
+  const texts = [kind === 'transit' ? base : `${base} ${kind === 'rise' ? 'Rise' : 'Set'}`, ...shorter].map(s => ({
+    text: caseOf('name', s), half: (measure(s, 'name', NAME_FS, 1, o.galaxy ? GALAXY_STYLE : null) + lead) / 2 + 1,
+  }));
   return o.lines[kind].map((r, ri) => {
     const tr = track(r), gaps = [];
     const n = Math.max(1, Math.round(tr.total / every)), step = tr.total / n;
@@ -1130,7 +1155,11 @@ function nameGaps(o, kind, base, id, shorter = []) {
           const xs = seg.map(p => p[0]), ys = seg.map(p => p[1]), m = 1.2;
           const b = { x: Math.min(...xs) - m, y: Math.min(...ys) - m, w: Math.max(...xs) - Math.min(...xs) + 2 * m, h: Math.max(...ys) - Math.min(...ys) + 2 * m };
           if (!free(b) || crossed(seg, `${id}:${kind}:${ri}`, 1.5, !!o.messier)) continue;
-          placed.push(b); gaps.push([sc - half, sc + half]); names.push({ o, seg, text });
+          // Read left to right. The mark stays upright even on a nearly vertical line.
+          const reverse = seg[k][0] < seg[0][0];
+          const mark = lead && pointAt(tr, sc + (reverse ? 1 : -1) * (half - 0.5 - lead / 2));
+          placed.push(b); gaps.push([sc - half, sc + half]);
+          names.push({ o, seg: reverse ? seg.reverse() : seg, text, mark, startOffset: mark ? f2(half + lead / 2) : '50%' });
           done = true;
           break;
         }
@@ -1226,16 +1255,18 @@ if (SUN_NOON) {
   const night = el('g', ATMOS ? { 'clip-path': 'url(#night)' } : {}, chart);
   lineGroup(MOON, { lw: 0.35, cw: 0.28, chev, parent: night, edge: TH.moonEdge, opacity: 0.92 });
 }
-names.forEach(({ o, seg, text }, i) => {
-  const pts = seg[seg.length - 1][0] < seg[0][0] ? seg.slice().reverse() : seg; // left to right, so it reads the right way up
+names.forEach(({ o, seg: pts, text, mark, startOffset }, i) => {
   el('path', { id: `name${i}`, d: pathOf(pts) }, defs);
   // right round the day, a name mostly in the daylight is in the deeper shade, haloed with the daylight
   const inDay = ALLDAY && ATMOS && pts.filter(([x, y]) => !atNight(clamp(Math.floor(1 + (y - PLOT.y) / ROW), 1, N), T0 + (x - PLOT.x) / PLOT.w * (T1 - T0))).length > pts.length / 2;
-  const t = el('text', { ...fontOf('name', NAME_FS, 1), ...(o.galaxy ? { 'font-style': GALAXY_STYLE } : {}), fill: inDay ? deepen(o.color) : o.color, dy: f2(NAME_FS * 0.35), opacity: o.messier ? f2(0.55 + 0.45 * o.alpha) : o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) }, chart);
-  el('textPath', { href: `#name${i}`, startOffset: '50%', 'text-anchor': 'middle' }, t, text);
+  const fill = inDay ? deepen(o.color) : o.color;
+  const ink = { opacity: o.messier ? f2(0.55 + 0.45 * o.alpha) : o.faint ? 0.9 : 1, ...halo(inDay ? DAYFILL : TH.nameHalo, inDay ? 0.6 : 0.45) };
+  if (mark) planetMark(chart, ...mark, o, fill, 1, ink);
+  const t = el('text', { ...fontOf('name', NAME_FS, 1), ...(o.galaxy ? { 'font-style': GALAXY_STYLE } : {}), fill, dy: f2(NAME_FS * 0.35), ...ink }, chart);
+  el('textPath', { href: `#name${i}`, startOffset, 'text-anchor': 'middle' }, t, text);
 });
 for (const o of SKY_DISCS) rowDisc(el('g'), o); // (under the chart, out of its clip)
-for (const { x, y, f } of BETWEEN) skyDisc(el('g'), x, y, f, true, DISC_K * MID_SCALE);
+for (const { x, y, f } of BETWEEN) skyDisc(el('g'), x, y, f, DISC_K * MID_SCALE);
 for (const m of PHASE_MARKS) {
   phaseMark(labels, m.x, m.y, m.r, m.q);
   if (m.pinned && LABELS) text(labels, 'num', 1.95, 1, { x: f2(m.x - m.pinned * (m.r + 0.8)), y: f2(m.y), 'text-anchor': m.pinned > 0 ? 'end' : 'start', 'dominant-baseline': 'central', ...noteInk(SOFT, 0.6) }, m.at);
@@ -1381,20 +1412,6 @@ for (const side of [-1, 1]) {
   }
 }
 el('rect', { x: PLOT.x, y: PLOT.y, width: PLOT.w, height: PLOT.h, fill: 'none', stroke: TH.frame, 'stroke-width': STYLE === 'claude-original' ? 0.2 : 0.3 });
-// Shape identifies each planet even when the ink changes in daylight or
-// the poster is printed in monochrome. Paths are centred on the sky position.
-const planetShapes = {
-  Mercury: 'M-0.74 0a0.74 0.74 0 1 0 1.48 0a0.74 0.74 0 1 0 -1.48 0',
-  Venus: 'M0 -1.12L0.95 0L0 1.12L-0.95 0Z',
-  Mars: 'M0 -1.08L1 0.78H-1Z',
-  Jupiter: 'M-0.84 -0.84H0.84V0.84H-0.84Z',
-  Saturn: 'M-1.48 0.45L-0.8 0.07A0.81 0.81 0 0 1 0.69 -0.43L1.48 -0.45L0.8 -0.07A0.81 0.81 0 0 1 -0.69 0.43Z',
-};
-function planetMark(g, x, y, planet, color, scale = 1) {
-  const mark = el('path', { d: planetShapes[planet.id], transform: `translate(${f2(x)} ${f2(y)}) scale(${f2(scale)})`,
-    fill: color, stroke: TH.moonEdge, 'stroke-width': 0.2, 'stroke-linejoin': 'round', 'data-planet': planet.id }, g);
-  el('title', {}, mark, planet.id);
-}
 // Noon fades from a pale zenith to the chart's daylight blue at the horizon.
 if (ECL_ON && discTimes === 'noon') {
   const gradient = el('radialGradient', { id: 'noonSky' }, defs);
@@ -1403,10 +1420,9 @@ if (ECL_ON && discTimes === 'noon') {
   }
 }
 // a disc's sky, of radius R at (cx, cy): the sky with its compass lines, the ecliptic above the horizon (each stretch
-// running out to the rim where it crosses the horizon), the horizon, and the planets above it; k, its size
-// (smaller in the key). Its projection, P(alt, az), and the planets' places
-function eclipticSky(g, cx, cy, R, { ecliptic, planets, daylight, fill, sun, f }, k = 1) {
-  const ink = c => daylight && TH.sunShade !== false ? deepen(c) : c;
+// running out to the rim where it crosses the horizon), the horizon, and the planets above it.
+function eclipticSky(g, cx, cy, R, { ecliptic, planets, daylight, fill, sun, f }) {
+  const ink = c => daylight ? deepen(c) : c;
   const P = (alt, az) => { const r = R * (90 - alt) / 90, a = az * D2R; return [cx + FACING * r * Math.sin(a), cy + FACING * r * Math.cos(a)]; };
   const id = `ecl${defs.childElementCount}`;
   el('circle', { cx: f2(cx), cy: f2(cy), r: f2(R) }, el('clipPath', { id }, defs));
@@ -1425,10 +1441,9 @@ function eclipticSky(g, cx, cy, R, { ecliptic, planets, daylight, fill, sun, f }
     if (q[0] >= 0) { to(P(q[0], q[1])); pen = true; }
     prev = q;
   }
-  const w = k ** 0.5;
-  if (path) el('path', { d: path, fill: 'none', stroke: ink(SUNL.color), 'stroke-width': f2(0.35 * w), 'stroke-dasharray': `${f2(0.9 * w)} ${f2(0.6 * w)}`, 'stroke-linejoin': 'round' }, inner);
-  el('circle', { cx: f2(cx), cy: f2(cy), r: f2(R), fill: 'none', stroke: SOFT, 'stroke-width': f2(0.18 * w) }, g);
-  const cap = galactic && galacticMarkers(g, galactic, f, cx, cy, R, k === 1 ? 0.88 : 0.55, k === 1);
+  if (path) el('path', { d: path, fill: 'none', stroke: ink(SUNL.color), 'stroke-width': 0.35, 'stroke-dasharray': '0.9 0.6', 'stroke-linejoin': 'round' }, inner);
+  el('circle', { cx: f2(cx), cy: f2(cy), r: f2(R), fill: 'none', stroke: SOFT, 'stroke-width': 0.18 }, g);
+  const cap = galactic && galacticMarkers(g, galactic, f, cx, cy, R, 0.88);
 
   // Paint distant planets first. Only a physical transit can cover the
   // solar symbol, even where oversized planet marks touch it on paper.
@@ -1437,17 +1452,17 @@ function eclipticSky(g, cx, cy, R, { ecliptic, planets, daylight, fill, sun, f }
     if (sun && p.transit) continue;
     const [x, y] = p.at;
     const nearest = Math.min(...bodies.map(q => p === q ? Infinity : Math.hypot(q.at[0] - x, q.at[1] - y)));
-    planetMark(g, x, y, p.o, ink(p.o.color), clamp(nearest / 2.45, 0.58, w));
+    planetMark(g, x, y, p.o, ink(p.o.color), clamp(nearest / 2.45, 0.58, 1));
   }
   const sunAt = sun && P(...sun);
   if (sunAt) {
     const [x, y] = sunAt, gold = ink(SUNL.color);
-    const rays = el('g', { 'data-sun': '', transform: `translate(${f2(x)} ${f2(y)}) scale(${f2(w)})`, stroke: gold, 'stroke-width': 0.18 }, el('g', { 'clip-path': `url(#${id})` }, g));
+    const rays = el('g', { 'data-sun': '', transform: `translate(${f2(x)} ${f2(y)})`, stroke: gold, 'stroke-width': 0.18 }, el('g', { 'clip-path': `url(#${id})` }, g));
     for (let a = 0; a < 360; a += 45) el('path', { transform: `rotate(${a})`, d: 'M0 -1.12V-1.6' }, rays);
     el('circle', { r: 0.88, fill: TH.sunColor ? TH.paper : '#ffda58' }, rays);
   }
   if (sunAt) for (const p of bodies) {
-    if (p.transit) planetMark(g, ...p.at, p.o, '#000', 0.42 * w);
+    if (p.transit) planetMark(g, ...p.at, p.o, '#000', 0.42);
   }
   return cap;
 }
@@ -1457,8 +1472,11 @@ function eclipticDisc(g, o) {
   const { at, cy, column } = o, RW = 2.7, R = DISC_OUT - RW;
   const side = column === 0 ? -1 : 1, cx = 210 + side * (210 - DISC_INSET - DISC_OUT);
   const x0 = side < 0 ? PLOT.x - dateWidth - phaseWidth : PLOT.x + PLOT.w + dateWidth;
-  const rim = cx - side * (Math.sqrt(DISC_OUT ** 2 - (at - cy) ** 2) + 0.5);
-  el('path', { d: `M${f2(x0)} ${f2(at)}H${f2(rim)}`, fill: 'none', stroke: SOFT, 'stroke-width': 0.32, 'stroke-linecap': 'round', 'stroke-dasharray': '0.01 0.9' }, g);
+  // At the start of a date range the caption can push the whole disc below its row.
+  // Angle the leader to the near side of the rim if a horizontal line would miss it.
+  const y = Math.abs(at - cy) <= DISC_OUT ? at : cy + Math.sign(at - cy) * DISC_OUT / 2;
+  const rim = cx - side * (Math.sqrt(DISC_OUT ** 2 - (y - cy) ** 2) + 0.5);
+  el('path', { d: `M${f2(x0)} ${f2(at)}L${f2(rim)} ${f2(y)}`, fill: 'none', stroke: SOFT, 'stroke-width': 0.32, 'stroke-linecap': 'round', 'stroke-dasharray': '0.01 0.9' }, g);
   // The time describes the sky view, not the instant of the seasonal event.
   const baseline = cy - DISC_OUT - CAPTION_GAP;
   const centre = { x: f2(cx), 'text-anchor': 'middle' };
@@ -1474,8 +1492,7 @@ function eclipticDisc(g, o) {
   compassLabels(g, cx, cy, R + RW / 2, 1.8, cap);
 }
 // the discs' heights: each centred on its row, unless that would take it (and its month) past the chart's top or
-// bottom, as near a range's ends, or onto its neighbours, as it might then be: so moved just enough, but never so far
-// its row misses its ring
+// bottom, as near a range's ends, or onto its neighbours. Keep the date row inside the ring where possible.
 function placeEclipticDiscs(discs) {
   const labelHeight = CAPTION_GAP + CAPTION_LINE + 2.8, slack = DISC_OUT - 1.5;
   const top = PLOT.y + DISC_OUT + labelHeight, bottom = PLOT.y + PLOT.h - DISC_OUT, gap = 2 * DISC_OUT + labelHeight + 1.5;
@@ -1496,7 +1513,7 @@ const fmtLat = `${Math.abs(LAT).toFixed(2)}° ${LAT < 0 ? 'S' : 'N'}, ${Math.abs
 // different bodies. Each column below is drawn at its own origin, then placed
 // using the widths of its actual type and samples, once the fonts have loaded.
 const key = el('g', { id: 'key', fill: INK });
-const LEFT = 18, RIGHT = 402, WIDTH = RIGHT - LEFT, FS = 3.15;
+const LEFT = 18, RIGHT = 402, WIDTH = RIGHT - LEFT, FS = 3.45;
 const planets = PLANETS.filter(hasTracks), galaxy = [GC, ...POINTS].filter(hasTracks);
 const upright = UPRIGHT.some(u => u.runs.length), moonlit = TH.moonlight && MOONLIGHT;
 const summer = SUMMER_ON && DST_SPANS.length, seasons = SEASON_MARKS.length;
@@ -1516,16 +1533,15 @@ function arrow(g, x, y, dir, color, w) {
   const offset = dir * 0.5;
   el('path', { d: `M${x - 0.9} ${y - offset}l0.9 ${2 * offset}l0.9 ${-2 * offset}`, stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }, g);
 }
-// Use only the marks on this particular chart, even when just one of rise,
-// transit or set falls inside the hours shown. Keep the monochrome dashes.
+// Only show the tracks that fall inside the hours on this sheet.
 function trackSample(g, x, y, o, day = false) {
-  const c = day ? (o === MOON ? MOON_DAY : deepen(o.color)) : o.color;
-  const { rise, set } = o.lines, high = o !== SUNL && o.lines.transit.length;
+  const c = day ? MOON_DAY : o.color;
+  const { rise, set } = o.lines, high = o.lines.transit.length;
   swatch(g, x, y, day ? `rgb(${sunRGB(35)})` : SKY[0]);
   if (o.galaxy) strokeSample(g, x + 1, y, 10, c, 0.6 + 1.4 * o.haze).setAttribute('opacity', 0.06 + 0.2 * o.haze);
   if (high) {
     const start = rise.length ? 4 : 1, end = set.length ? 8 : 11;
-    strokeSample(g, x + start, y, end - start, c, o.lw || (o === MOON ? 0.35 : 0.5), TH.dash?.[o.id]);
+    strokeSample(g, x + start, y, end - start, c, o.lw || 0.35);
   }
   const dx = high ? 4.1 : rise.length && set.length ? 3 : 0;
   if (rise.length) arrow(g, x + 6 - dx, y, -1, c, o.cw || 0.34);
@@ -1541,7 +1557,7 @@ function fitText(t, width) {
     t.setAttribute('lengthAdjust', 'spacingAndGlyphs');
   }
 }
-const guide = el('g', { transform: `translate(${LEFT} 534.6)` }, key);
+const guide = el('g', { transform: `translate(${LEFT} ${GUIDE_Y})` }, key);
 const locationLabel = text(guide, 'display', 4.8, 2, { x: 0, y: 0, 'dominant-baseline': 'central' }, `${PLACE.name} · ${RANGE}`);
 const symbols = el('g', {}, guide);
 let sx = 0;
@@ -1554,136 +1570,75 @@ for (const [kind, name, dir] of [['rise', 'Rise', -1], ['transit', 'Highest poin
 }
 const endGuide = WIDTH - symbols.getBBox().width;
 symbols.setAttribute('transform', `translate(${endGuide} 0)`);
-const dates = ALLDAY ? 'Noon to noon, starting on the left-hand date' : 'Evening date on the left, morning date on the right';
-const reading = label(guide, 0, 0, ONE_DATE ? `Read across from a date to a mark, then up or down for the time (${STD_NAME}).` : `${dates}. Read the time in ${STD_NAME} at the top or bottom.`);
+const dates = ONE_DATE ? 'One date per row' : ALLDAY ? 'Noon to noon from the date on the left' : 'Evening date on the left, morning date on the right';
+const reading = label(guide, 0, 0, `${dates} · Read the time above or below (${STD_NAME})`);
 const coords = text(guide, 'num', 2.85, 0, { y: 0, fill: SOFT, 'dominant-baseline': 'central' }, fmtLat);
 fitText(locationLabel, endGuide - coords.getComputedTextLength() - reading.getComputedTextLength() - 22);
 coords.setAttribute('x', locationLabel.getComputedTextLength() + 4);
 const afterPlace = coords.getBBox().x + coords.getBBox().width;
 reading.setAttribute('x', sx ? (afterPlace + endGuide - reading.getComputedTextLength()) / 2 : WIDTH - reading.getComputedTextLength());
-rule(key, LEFT, 539, WIDTH);
 
 const cols = [];
 function column(title) {
   const g = el('g', {}, key);
   cols.push(g);
-  text(g, 'display', 3.85, 2, { x: 0, y: 0, 'dominant-baseline': 'central' }, TH.numbered ? `0${cols.length}  ${title}` : title);
+  text(g, 'display', 4.1, 2, { x: 0, y: 0, 'dominant-baseline': 'central' }, TH.numbered ? `0${cols.length}  ${title}` : title);
   return g;
 }
-const rowY = i => 5.7 + 4.55 * i;
-const subhead = (g, x, s, anchor = 'middle') => label(g, x, 0, s, 2.85, { 'text-anchor': anchor, fill: SOFT });
-const note = (g, x, y, s) => label(g, x, y, s, 2.95, { fill: SOFT });
+const phases = PHASE_MARKS.length, pinned = PHASE_MARKS.some(m => m.pinned), moonTracks = hasTracks(MOON);
+const rowY = i => pinned && (moonTracks || moonlit) ? 5.6 + 4.85 * i : 6.7 + 5.9 * i;
+const note = (g, x, y, s) => label(g, x, y, s, 3.15, { fill: SOFT });
 const entry = (g, i, s, draw) => {
   const y = rowY(i);
   if (draw) draw(g, 0, y);
   label(g, draw ? 14.5 : 0, y, s);
 };
 
-// Twilight bands, including the outlines and hatching used by the print styles.
-function skySwatch(k) {
-  return (g, x, y) => {
-    swatch(g, x, y, SKY[k]);
-    if (TH.outline) {
-      const [stroke, w, dash] = TH.outline[3 - k];
-      el('path', { d: `M${x + 3} ${y - 1.65}v3.3`, stroke, 'stroke-width': w * 1.5, 'stroke-dasharray': dash }, g);
-    }
-    if (TH.hatch) {
-      const b = { x, y: y - 1.65, w: 12, h: 3.3 }, id = `box${defs.childElementCount}`;
-      el('rect', { x, y: b.y, width: b.w, height: b.h }, el('clipPath', { id }, defs));
-      for (let i = 0; i <= 3 - k; i++) el('path', { d: hatchLines(HATCH[i], HATCH_GAP, b), stroke: TH.hatch, 'stroke-width': 0.1, fill: 'none', 'clip-path': `url(#${id})` }, g);
-    }
-  };
-}
-{
-  const g = column(hasTracks(SUNL) ? 'Sky & Sun' : 'Sky');
-  let i = 0;
-  if (ATMOS) {
-    ['Night', 'Astronomical twilight', 'Nautical twilight', 'Civil twilight'].forEach((s, k) => entry(g, i++, s, skySwatch(k)));
-    const contours = SUN && SUN_CONTOURS;
-    const daylight = contours ? 'Daylight · 10° altitude contours' : SUN && SUN_SHADE ? 'Daylight as the Sun climbs' : 'Daylight';
-    entry(g, i++, daylight, (g, x, y) => {
-      if (SUN && SUN_SHADE) {
-        const gradient = el('linearGradient', { id: 'daylightKey' }, defs);
-        for (const [alt, rgb] of SUN_STOPS) el('stop', { offset: alt / 80, 'stop-color': `rgb(${rgb})` }, gradient);
-        swatch(g, x, y, 'url(#daylightKey)');
-      } else swatch(g, x, y, DAYFILL);
-      if (contours) el('path', { d: [1, 2, 3, 4, 5, 6, 7].map(n => `M${x + n * 1.5} ${y - 1.65}v3.3`).join(''), stroke: SUN_INK[0], 'stroke-width': 0.16 }, g);
-    });
-  } else entry(g, i++, 'No daylight or twilight shading', skySwatch(0));
-  const rises = SUNL.lines.rise.length, sets = SUNL.lines.set.length;
-  if (rises || sets) {
-    const s = rises && sets ? 'Sunrise and sunset' : rises ? 'Sunrise' : 'Sunset';
-    entry(g, i++, s, (g, x, y) => trackSample(g, x, y, SUNL));
-  }
-  if (SUN_NOON) entry(g, i, 'Solar noon · Sun at its highest', (g, x, y) => {
-    swatch(g, x, y, !ATMOS ? SKY[0] : SUN_SHADE ? `rgb(${sunRGB(35)})` : DAYFILL);
-    for (const [w, a] of [[2.7, 0.3], [1.5, 0.12]]) strokeSample(g, x + 2, y, 8, `rgba(${TH.sunGlow || '255, 176, 70'}, ${a})`, w);
-    strokeSample(g, x + 2, y, 8, TH.sunCore || '#fff', 0.68);
-  });
-}
-
-// Even when a planet's chart tracks are disabled, identify its disc mark.
+// Name each symbol, including planets seen only on the side discs.
 const discPlanets = new Set(ECL_DISCS.flatMap(o => o.planets.map(p => p.o)));
-const planetRows = PLANETS.filter(p => planets.includes(p) || discPlanets.has(p));
-if (planetRows.length) {
-  const g = column('Planets'), day = planets.length && ALLDAY && ATMOS;
-  const x = Math.max(26, g.getBBox().width + 4);
-  if (day) {
-    subhead(g, x + 6, 'Night');
-    subhead(g, x + 19.5, 'Day');
-  }
-  const discX = x + (day ? 32 : planets.length ? 18 : 0);
-  if (discPlanets.size) {
-    if (!day && planets.length) subhead(g, x + 6, 'Chart');
-    subhead(g, discX, 'Disc');
-  }
-  for (const [i, p] of planetRows.entries()) {
-    const y = rowY(i);
-    label(g, 0, y, nameOf(p));
-    if (planets.includes(p)) {
-      trackSample(g, x, y, p);
-      if (day) trackSample(g, x + 13.5, y, p, true);
-    }
-    if (discPlanets.has(p)) {
-      el('circle', { cx: discX, cy: y, r: 1.85, fill: SKY[0] }, g);
-      planetMark(g, discX, y, p, p.color);
-    }
-  }
-  // Give a compass direction only when it holds for all the plotted transits.
-  if (planets.length && planetRows.length < 7) {
-    const sides = new Set();
-    for (const p of planets) for (const run of p.lines.transit) for (const [d, t] of run) {
-      sides.add(Math.sign(Planets.at(p.id, jdAt(d, t)).dec - LAT));
-    }
-    if (sides.size === 1 && !sides.has(0)) note(g, 0, rowY(planetRows.length) + 0.6, `Due ${sides.has(1) ? 'north' : 'south'} at ${planets.length === 1 ? 'its' : 'their'} highest.`);
+const marks = PLANETS.filter(p => planets.includes(p) || discPlanets.has(p));
+if (marks.length) {
+  const g = column('Planets'), y = 7.4, r = 4.1, size = 3.2;
+  const width = Math.max(2 * r, ...marks.map(p => measure(p.id, 'label', size, 0)));
+  for (const [i, p] of marks.entries()) {
+    const x = width / 2 + (width + 2) * i;
+    el('circle', { cx: x, cy: y, r, fill: SKY[0] }, g);
+    planetMark(g, x, y, p, p.color, 2);
+    label(g, x, y + r + 2.9, p.id, size, { 'text-anchor': 'middle' });
   }
 }
 
-// A phase has its own symbol and name. In a full column, pair the phases to
-// leave room for the Moon's tracks, moonlight and the two calendar marks.
-const phases = PHASE_MARKS.length, moon = phases || hasTracks(MOON) || moonlit;
-if (moon || seasons || summer) {
-  const g = column(moon ? seasons || summer ? 'Moon & dates' : 'Moon' : 'Dates');
+if (phases || moonTracks || moonlit) {
+  const g = column('Moon');
   let i = 0;
   if (phases) {
-    const pairs = [hasTracks(MOON), moonlit, seasons, summer].filter(Boolean).length > 2;
-    for (const [q, name] of ['New Moon', 'First quarter', 'Full Moon', 'Last quarter'].entries()) {
-      const x = pairs && q % 2 ? 28 : 0, y = rowY(pairs ? Math.floor(q / 2) : q);
-      phaseMark(g, x + (pairs ? 2 : 6), y, 1.48, q);
-      label(g, x + (pairs ? 6.5 : 14.5), y, name);
+    for (const [q, name] of ['New', 'First quarter', 'Full', 'Last quarter'].entries()) {
+      const x = q % 2 ? 19 : 0, y = rowY(Math.floor(q / 2));
+      phaseMark(g, x + 2.1, y, 1.8, q);
+      label(g, x + 6.5, y, name);
     }
-    i = pairs ? 2 : 4;
-    const where = ONE_DATE ? 'Phase dates at left, times on the chart.' : 'Phases repeat beside their rows at left.';
-    note(g, 0, rowY(i++), PHASE_MARKS.some(m => m.pinned) ? 'Phases outside chart hours appear at the edge.' : where);
+    i = 2;
   }
-  if (hasTracks(MOON)) {
+  if (moonTracks || moonlit) {
     const y = rowY(i++);
-    trackSample(g, 0, y, MOON);
-    if (ATMOS) trackSample(g, 13.5, y, MOON, true);
-    label(g, ATMOS ? 28 : 14.5, y, ATMOS ? 'Moon at night and by day' : 'Moon');
+    let x = 0;
+    if (moonTracks) {
+      trackSample(g, 0, y, MOON);
+      if (ATMOS) trackSample(g, 13.5, y, MOON, true);
+      const word = label(g, ATMOS ? 28 : 14.5, y, 'Tracks');
+      x = word.getBBox().x + word.getBBox().width + 5;
+    }
+    if (moonlit) {
+      swatch(g, x, y, TH.moonSwatch);
+      label(g, x + 14.5, y, 'Moonlight');
+    }
   }
-  if (moonlit) entry(g, i++, 'Moonlight', (g, x, y) => swatch(g, x, y, TH.moonSwatch));
-  if (seasons) entry(g, i++, 'Equinox or solstice', (g, x, y) => {
+  if (pinned) note(g, 0, rowY(i), 'Phases outside chart hours appear at the edge.');
+}
+
+if (seasons || summer) {
+  const g = column('Dates');
+  if (seasons) entry(g, 0, 'Equinox or solstice', (g, x, y) => {
     strokeSample(g, x, y, 12, TH.season, 0.26, '1.6 1');
     el('path', { d: `M${x + 6} ${y - 1.1}l1.1 1.1l-1.1 1.1l-1.1 -1.1Z`, fill: TH.lit, stroke: INK, 'stroke-width': 0.25 }, g);
   });
@@ -1691,7 +1646,7 @@ if (moon || seasons || summer) {
     const offsets = [...new Set(DST_SPANS.map(span => span[2]))];
     const extra = Number.isInteger(offsets[0]) ? `${offsets[0]} h` : `${Math.round(offsets[0] * 60)} min`;
     const correction = offsets.length > 1 ? 'Daylight saving' : `Daylight saving · add ${extra}`;
-    entry(g, i, correction, (g, x, y) => {
+    entry(g, seasons ? 1 : 0, correction, (g, x, y) => {
       el('rect', { x, y: y - 1.7, width: 0.95, height: 3.4, fill: SUMMER }, g);
       strokeSample(g, x + 2, y, 10, TH.summerLine, 0.32, '1.6 1');
     });
@@ -1701,46 +1656,44 @@ if (moon || seasons || summer) {
 if (galaxy.length || upright || discMarks.size) {
   const g = column('Milky Way');
   const points = [GC, ...GALACTIC_POINTS].filter(o => galaxy.includes(o) || discMarks.has(o.key));
-  for (const [j, o] of points.entries()) {
-    const name = o === GC ? 'Centre (Sagittarius A*)' : o.id.replace('Galactic ', '').replace('Pole', 'pole');
-    label(g, 0, rowY(j), name);
-  }
-  const lineX = g.getBBox().width + 4, discX = lineX + (galaxy.length ? 19 : 5);
-  const right = discX + (discMarks.size ? 23 : 12);
-  if (galaxy.length) subhead(g, lineX + 6, 'Chart');
-  if (discMarks.size) subhead(g, discX, 'Disc');
-  if (points.length) subhead(g, right, 'Max. height', 'end');
-  for (const [j, o] of points.entries()) {
-    const y = rowY(j);
-    if (galaxy.includes(o)) trackSample(g, lineX, y, o);
-    if (discMarks.has(o.key)) {
-      el('circle', { cx: discX, cy: y, r: 1.85, fill: SKY[0] }, g);
-      const pole = o.look === 'pole';
-      galacticMark(g, discX, y + (pole ? 1.05 : 0), o.key, pole ? 0.93 : 1);
+  if (points.length) note(g, g.getBBox().width + 4, 0, 'Max. altitude');
+  // Pair the centre with its opposite and the two poles with each other.
+  // Show the actual disc symbol, or the chart trace for a point without one.
+  const pairs = [points.filter(o => o.look !== 'pole'), points.filter(o => o.look === 'pole')];
+  let x = 0;
+  for (const pair of pairs) {
+    if (!pair.length) continue;
+    const rows = el('g', { transform: `translate(${x} 0)` }, g);
+    const icon = pair.every(o => discMarks.has(o.key)) ? 5 : 12;
+    for (const [j, o] of pair.entries()) {
+      const y = rowY(j);
+      if (discMarks.has(o.key)) {
+        el('circle', { cx: icon / 2, cy: y, r: 2.15, fill: SKY[0] }, rows);
+        const pole = o.look === 'pole';
+        galacticMark(rows, icon / 2, y + (pole ? 1.05 : 0), o.key, pole ? 1.1 : 1.35);
+      } else trackSample(rows, 0, y, o);
+      const name = o === GC ? 'Centre' : o.id.replace('Galactic ', '').replace('Pole', 'pole');
+      label(rows, icon + 2, y, name);
     }
-    text(g, 'num', 3, 1, { x: right, y, 'text-anchor': 'end', 'dominant-baseline': 'central' }, `${Math.round(o.highest)}°`);
+    const right = rows.getBBox().width + 10;
+    for (const [j, o] of pair.entries()) {
+      text(rows, 'num', 3.15, 1, { x: right, y: rowY(j), 'text-anchor': 'end', 'dominant-baseline': 'central' }, `${Math.round(o.highest)}°`);
+    }
+    x += right + 7;
   }
-  let i = points.length;
-  if (upright) entry(g, i++, 'Galactic plane overhead', (g, x, y) => {
+  if (upright) entry(g, Math.max(...pairs.map(p => p.length)), 'Galactic plane overhead', (g, x, y) => {
     swatch(g, x, y, SKY[0]);
     strokeSample(g, x + 1.5, y, 9, `rgba(${TH.mw}, 0.22)`, 2.4);
     strokeSample(g, x + 1.5, y, 9, `rgba(${TH.mw}, 0.85)`, 0.22);
   });
-  if (SKY_DISCS.length) {
-    const sample = SKY_DISCS.reduce((a, b) => dot3(a.f.up, GC_V) > dot3(b.f.up, GC_V) ? a : b);
-    const y = rowY(i);
-    skyDisc(el('g', { transform: `translate(5 ${y + 1.9})` }, g), 0, 0, sample.f, false, 0.88);
-    label(g, 14.5, y, 'Lines lead to matching discs below the chart.');
-    note(g, 14.5, rowY(i + 1), BETWEEN.length ? 'Smaller discs show the sky turning.' : 'The view is the same along the whole line.');
-  }
 }
 
 if (MESSIER_DRAWN.length) {
   const g = column('Messier objects'), ink = TH.messier || TH.lit;
+  const count = MESSIER_DRAWN.length;
+  note(g, g.getBBox().width + 4, 0, count === Messier.LIST.length ? `All ${count}` : `${count} of ${Messier.LIST.length}`);
   let i = 0;
-  entry(g, i++, MESSIER_DRAWN.length === Messier.LIST.length ? `All ${Messier.LIST.length} objects` : `${MESSIER_DRAWN.length} of ${Messier.LIST.length} objects shown`);
-  if (LABELS) entry(g, i++, 'Labels give catalogue numbers.');
-  entry(g, i++, 'Higher objects have bolder lines.', (g, x, y) => {
+  entry(g, i++, 'Bolder lines for higher objects', (g, x, y) => {
     swatch(g, x, y, SKY[0]);
     [0.1, 0.5, 1].forEach((k, j) => strokeSample(g, x + 1 + j * 3.7, y, 2.6, ink, 0.5 * (0.45 + 1.4 * k) / 1.9).setAttribute('opacity', 0.2 + 0.8 * k));
   });
@@ -1752,55 +1705,49 @@ if (MESSIER_DRAWN.length) {
   if (never) note(g, 0, rowY(i), `${never} selected object${never === 1 ? ' never rises' : 's never rise'} here.`);
 }
 
-// Both sets of discs use the same projection. Keep the keys for the side
-// views and those beneath the chart together, with examples from this sheet.
+// Dates, times and compass points are printed on the discs themselves.
 if (ECL_DISCS.length || SKY_DISCS.length) {
-  const g = column('Sky discs');
-  let i = 0;
+  const g = column('Sky discs'), y = rowY(0);
+  let x = 0;
   if (ECL_DISCS.length) {
-    const when = seasonal ? 'Seasonal dates' : '15th of each month';
-    subhead(g, Math.max(65, g.getBBox().width + 32), when, 'end');
-    for (const [j, time] of discViews.entries()) {
-      const view = ECL_DISCS.find(o => o.column === j && o.hour != null);
-      if (!view) continue;
-      const x = j * (solar ? 40 : 36), y = rowY(0.5);
-      eclipticSky(g, x + 4.2, y, 4.1, view, 0.4);
-      label(g, x + 11, y, `${j ? 'Right' : 'Left'} · ${solar ? time : clock(time)}`);
-    }
-    i = 2;
-    entry(g, i++, 'Ecliptic · the Sun’s annual path', (g, x, y) => {
-      swatch(g, x, y, SKY[0]);
-      strokeSample(g, x + 1, y, 10, SUNL.color, 0.35, '0.9 0.6');
-    });
+    swatch(g, 0, y, SKY[0]);
+    strokeSample(g, 1, y, 10, SUNL.color, 0.35, '0.9 0.6');
+    const word = label(g, 14.5, y, 'Ecliptic');
+    x = 14.5 + word.getComputedTextLength() + 6;
   }
-  if (SKY_DISCS.length || SHOW_PLANE) entry(g, i++, 'Galactic plane', (g, x, y) => {
+  if (SKY_DISCS.length || SHOW_PLANE) {
     swatch(g, x, y, SKY[0]);
     for (const [width, opacity] of planeLayers) {
       const h = 1.6 * width;
       el('path', { d: `M${x} ${y - h}L${x + 12} ${y}L${x} ${y + h}Z`, fill: TH.gc, opacity }, g);
     }
-  });
-  note(g, 0, rowY(i++), 'Overhead at the centre, horizon at the rim.');
-  note(g, 0, rowY(i), `Face ${FACE} with east on your ${E_SIDE}.`);
+    label(g, x + 14.5, y, 'Galactic plane');
+  }
+  note(g, 0, rowY(1), `Face ${FACE} · centre overhead · horizon at the rim`);
 }
 
 // Use the same baselines across columns. A sixth column can appear when all
 // four editions' layers are combined. Allow for the style's own type widths.
-const widths = cols.map(g => g.getBBox().width);
-const total = widths.reduce((a, b) => a + b, 0);
+const topRule = GUIDE_Y + 4.9, bottomRule = 579.4;
+const boxes = cols.map(g => g.getBBox());
+const total = boxes.reduce((sum, b) => sum + b.width, 0);
+if (cols.length) rule(key, LEFT, topRule, WIDTH);
+else guide.setAttribute('transform', `translate(${LEFT} ${(GUIDE_Y + bottomRule) / 2})`);
 // Compress horizontally only if the combined key would take type below 7 pt.
-const scale = Math.min(1, (WIDTH - 7 * (cols.length - 1)) / total);
+const scale = total ? Math.min(1, (WIDTH - 7 * (cols.length - 1)) / total) : 1;
 const minKey = Math.min(...cols.flatMap(g => [...g.querySelectorAll('text')].map(t => +t.getAttribute('font-size'))));
 const scaleY = Math.max(scale, MIN_TYPE / minKey);
+const top = Math.min(0, ...boxes.map(b => b.y)), bottom = Math.max(0, ...boxes.map(b => b.y + b.height));
+const headingY = (topRule + bottomRule - (top + bottom) * scaleY) / 2;
 const gap = (WIDTH - total * scale) / Math.max(3, cols.length - 1);
 let x = LEFT + (WIDTH - total * scale - (cols.length - 1) * gap) / 2;
 for (const [i, g] of cols.entries()) {
-  g.setAttribute('transform', `translate(${x} 543) scale(${scale} ${scaleY})`);
-  x += widths[i] * scale + gap;
+  g.setAttribute('transform', `translate(${x} ${headingY}) scale(${scale} ${scaleY})`);
+  x += boxes[i].width * scale + gap;
 }
 
 // Keep the rights, sources and interactive address in a quieter line of type.
-rule(key, LEFT, 579.4, WIDTH);
+rule(key, LEFT, bottomRule, WIDTH);
 const rights = '© cosmic-obs · CC BY-NC-SA 4.0';
 const credits = 'Planet positions after JPL’s Approximate Positions of the Planets (E. M. Standish, NASA/JPL). Sun and Moon after Meeus, Astronomical Algorithms. Not endorsed by NASA or JPL.';
 const url = `cosmic-obs.github.io/calendar/${EDITION}`;
