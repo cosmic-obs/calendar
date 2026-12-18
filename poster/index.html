@@ -122,7 +122,12 @@ svg { display: block; width: 420mm; height: 594mm; }
   const edition = EDITIONS[Q.get('edition')] ? Q.get('edition') : 'planets', title = EDITIONS[edition];
   Object.assign($('back'), { href: `../${edition}/${local ? 'index.html' : ''}`, textContent: title, title: `Back to the ${title}, the interactive chart` }); // (from a file, a folder's page has to be named)
   const discs = $('discs'), discTimes = $('discTimes');
-  discTimes.options[0].text = 'Auto · ' + (Q.get('hours') === 'day' ? '18:00 / 06:00' : '12:00 / 00:00');
+  const dayCentred = ['midnight', 'daytime'].includes(Q.get('hours'));
+  if (dayCentred) {
+    for (const option of [...discTimes.options].slice(1)) option.text = option.text.split(' / ').reverse().join(' / ');
+  }
+  const autoPair = Q.get('hours') === 'day' ? 'evening' : 'noon';
+  discTimes.options[0].text = 'Auto · ' + discTimes.querySelector(`[value="${autoPair}"]`).text;
   discTimes.value = Q.get('discTimes') || 'auto';
   if (!discTimes.value) discTimes.value = 'auto';
   discTimes.addEventListener('change', () => {
@@ -175,7 +180,7 @@ svg { display: block; width: 420mm; height: 594mm; }
 
   // ---------- drawing it: poster.js takes a second or two, so the bar and the note show first ----------
   requestAnimationFrame(() => setTimeout(() => {
-    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=15a0146f45']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
+    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=4fbaf5ea98']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
   }));
   const waiting = setInterval(() => {
     const r = window.__ready;

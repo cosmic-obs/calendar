@@ -1212,12 +1212,15 @@ const discTimes = ['noon', 'evening', 'sunset'].includes(Q.get('discTimes')) ? Q
 const discSuffix = ECL_ON && discTimes !== autoTimes ? '-' + discTimes : '';
 const solar = discTimes === 'sunset';
 const discViews = discTimes === 'noon' ? [12, 0] : discTimes === 'evening' ? [18, 6] : ['Sunset', 'Sunrise'];
+// Day-centred rows start in the morning. Overnight rows start in the evening.
+if (ONE_DATE) discViews.reverse();
 
 // Each CROSS pair spans noon to noon. Search both halves of this calendar
 // date and ignore the noon endpoints used to clip polar nights.
-function horizonHour(date, side) {
+function horizonHour(date, event) {
+  const crossingIndex = event === 'Sunrise' ? 1 : 0;
   for (const row of [date - 1, date]) {
-    const crossing = CROSS[0][row]?.[side];
+    const crossing = CROSS[0][row]?.[crossingIndex];
     if (crossing == null || crossing === 12 || crossing === 36) continue;
     const h = crossing + (row - date) * 24;
     if (h >= 0 && h < 24) return h;
@@ -1233,11 +1236,11 @@ if (ECL_ON && !seasonal) {
 for (const [column, view] of discViews.entries()) {
   for (const event of discDates) {
     const { date } = event, m = rowDate(date).getUTCMonth();
-    const hour = solar ? horizonHour(date, column) : view;
-    const rulerRow = ONE_DATE || column === 0 ? date : date - 1;
-    const d = HOURS === 'day' || solar ? rulerRow : event.d ?? rulerRow;
+    const hour = solar ? horizonHour(date, view) : view;
+    // Match the printed date on each ruler, including the following morning.
+    const d = ONE_DATE || column === 0 ? date : date - 1;
     if (d < 1 || d > N) continue;
-    const dayLabel = seasonal ? dateText(date) : MON[m];
+    const dayLabel = dateText(date);
     const occasion = seasonal ? event.name.split(' ').pop() : null;
     if (hour == null) {
       ECL_DISCS.push({ m, d, column, hour, caption: dayLabel, occasion, planets: [] });
@@ -1394,7 +1397,7 @@ function eclipticDisc(g, o) {
   fitText(caption, 2 * DISC_OUT);
   if (o.occasion) text(g, 'label', 2.5, 0, { ...centre, y: f2(baseline), fill: SOFT }, o.occasion);
   if (o.hour == null) {
-    text(g, 'label', 2.6, 1, { ...centre, y: f2(cy), fill: SOFT }, column ? 'No sunrise' : 'No sunset');
+    text(g, 'label', 2.6, 1, { ...centre, y: f2(cy), fill: SOFT }, discViews[column] === 'Sunrise' ? 'No sunrise' : 'No sunset');
     return;
   }
   el('circle', { cx: f2(cx), cy: f2(cy), r: f2(DISC_OUT), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
