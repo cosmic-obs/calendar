@@ -94,7 +94,7 @@ svg { display: block; width: 420mm; height: 594mm; }
     <option value="seasonal">Seasonal</option>
     <option value="monthly">Monthly</option>
   </select></label>
-  <label class="field" title="Show the Milky Way’s plane on the noon and midnight discs"><input type="checkbox" id="galacticPlane">Galactic plane on discs</label>
+  <label class="field" title="Show the Milky Way’s plane on the ecliptic discs"><input type="checkbox" id="galacticPlane">Galactic plane on discs</label>
   <label class="field" title="Fill available gaps with smaller views of the Milky Way as the sky turns"><input type="checkbox" id="intermediate">Intermediate sky discs</label>
   <span class="gap"></span>
   <button type="button" class="pill" id="pdf" disabled title="Print it, or save it as a PDF: the paper is set to A2 (420 × 594 mm). In the print dialog, pick Save as PDF as the printer">Save PDF</button>
@@ -161,7 +161,7 @@ svg { display: block; width: 420mm; height: 594mm; }
 
   // ---------- drawing it: poster.js takes a second or two, so the bar and the note show first ----------
   requestAnimationFrame(() => setTimeout(() => {
-    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=16e28308ac']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
+    for (const src of ['../planets.js?v=160b041e2f', '../messier.js?v=db69e3f6d1', '../astro.js?v=5794ae1451', 'poster.js?v=12c0287d82']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
   }));
   const waiting = setInterval(() => {
     const r = window.__ready;
