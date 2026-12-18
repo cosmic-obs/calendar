@@ -180,7 +180,7 @@ svg { display: block; width: 420mm; height: 594mm; }
 
   // ---------- drawing it: poster.js takes a second or two, so the bar and the note show first ----------
   requestAnimationFrame(() => setTimeout(() => {
-    for (const src of ['../planets.js?v=9d8c9da229', '../messier.js?v=db69e3f6d1', '../astro.js?v=00b0043b22', 'poster.js?v=25e8d5546c']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
+    for (const src of ['../planets.js?v=9d8c9da229', '../messier.js?v=db69e3f6d1', '../astro.js?v=db6db4a071', 'poster.js?v=46152e1bbb']) document.body.append(Object.assign(document.createElement('script'), { src, async: false }));
   }));
   const waiting = setInterval(() => {
     const r = window.__ready;

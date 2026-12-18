@@ -1001,56 +1001,62 @@ function drawPlane(inner, s, P, color) {
     el('path', { d, fill: opacity === 1 ? color : `rgba(${TH.mw}, ${opacity})`, 'fill-rule': 'evenodd' }, inner);
   }
 }
-// The base is fixed on the sky. A post normal to the sphere projects
-// radially, with a circular foot seen edge-on at the horizon.
 const discMarks = new Set();
-function galacticMark(g, x, y, key, scale = 1, angle = 0, altitude = 0) {
-  const mark = el('g', { transform: `translate(${f2(x)} ${f2(y)}) rotate(${f2(angle)}) scale(${f2(scale)})`,
-    'stroke-linecap': 'round', 'data-galactic': key }, g);
-  if (key === GC.key) {
-    el('circle', { r: 0.88, fill: '#000', stroke: TH.gc, 'stroke-width': 0.38 }, mark);
-  } else {
-    const ink = TH.points.pole, tilt = altitude * D2R;
-    const length = 2.2 * Math.cos(tilt), foot = 0.61 * Math.sin(tilt);
-    for (const outline of [true, false]) {
-      const stroke = outline ? SKY[0] : ink;
-      const pen = { stroke, 'stroke-width': outline ? 0.59 : 0.29 };
-      if (foot < 0.1) el('path', { d: 'M-0.61 0H0.61', ...pen }, mark);
-      else el('ellipse', { rx: 0.61, ry: f2(foot), fill: SKY[0], ...pen }, mark);
-      el('path', { d: `M0 0V${f2(-length)}`, ...pen }, mark);
+function galacticCentre(g, cx, cy, scale) {
+  el('circle', { cx: f2(cx), cy: f2(cy), r: 0.88 * scale, fill: '#000', stroke: TH.gc,
+    'stroke-width': 0.38 * scale, 'data-galactic': GC.key }, g);
+}
+
+// The same tapered rays on the sky and in the key. Project the outline of each
+// ray, keeping the central dot or ring round and centred on the pole itself.
+function poleStar(g, key, size, project, daylight = false) {
+  const north = key === 'mw-npole', count = north ? 8 : 4;
+  const ink = daylight ? deepen(TH.points.pole) : TH.points.pole, edge = daylight ? TH.paper : SKY[0];
+  const mark = el('g', { 'data-galactic': key, 'stroke-linejoin': 'round' }, g);
+  const rays = [];
+  for (let i = 0; i < count; i++) {
+    const angle = 360 * i / count, pts = [];
+    // Walk out to the tip and back. Leave a little more room between the eight rays.
+    for (let j = -10; j <= 10; j++) {
+      const t = 1 - Math.abs(j) / 10;
+      const along = (north ? 0.44 : 0.40) * (1 - t) + 1.19 * t;
+      const across = Math.sign(j) * (north ? 0.13 : 0.162) * (1 - t) ** 1.82;
+      pts.push(project(angle + Math.atan2(across, along) * R2D, Math.hypot(along, across)));
     }
-    el('circle', { cy: f2(-length), r: 0.55, stroke: SKY[0], 'stroke-width': 0.57 }, mark);
-    el('circle', { cy: f2(-length), r: 0.55, stroke: ink, 'stroke-width': 0.28,
-      fill: key === 'mw-npole' ? ink : SKY[0] }, mark);
-    return [x + length * scale * Math.sin(angle * D2R), y - length * scale * Math.cos(angle * D2R)];
+    rays.push(pathOf(pts) + 'Z');
+  }
+  const d = rays.join('');
+  el('path', { d, fill: 'none', stroke: edge, 'stroke-width': size * 0.17 }, mark);
+  el('path', { d, fill: ink, stroke: ink, 'stroke-width': size * 0.043 }, mark);
+  const [x, y] = project(0, 0), centre = { cx: f2(x), cy: f2(y) };
+  el('circle', { ...centre, r: size * 0.283, fill: ink, stroke: edge, 'stroke-width': size * 0.15, 'paint-order': 'stroke' }, mark);
+  if (!north) el('circle', { ...centre, r: size * 0.15, fill: edge }, mark);
+}
+
+// Project both ends of the axis through the same map as the Milky Way.
+// The horizon clips each star, so one can rise as the other sets.
+function galacticMarkers(g, inner, s, cx, cy, radius, scale, minAltitude = 0, daylight = false) {
+  const size = Math.min(0.93 * scale, radius * 0.101), degrees = 90 * size / radius;
+  for (const key of ['mw-npole', 'mw-spole']) {
+    const sign = (key === 'mw-npole') === (LAT >= 0) ? 1 : -1;
+    if (s.project(0, sign * 90)[2] < -1.2 * degrees) continue;
+    const project = (angle, distance) => {
+      const point = s.project(angle, sign * (90 - degrees * distance));
+      if (point[2] >= 0) discMarks.add(key);
+      const [x, y] = turnXY(point);
+      return [cx + radius * x, cy + radius * y];
+    };
+    poleStar(inner, key, size, project, daylight);
+  }
+  if (s.centre[2] >= minAltitude) {
+    const [x, y] = turnXY(s.centre), r = radius / Math.max(1, Math.hypot(x, y));
+    discMarks.add(GC.key);
+    galacticCentre(g, cx + r * x, cy + r * y, scale);
   }
 }
-function galacticMarkers(g, s, f, cx, cy, radius, scale, minAltitude = 0) {
-  const poleKey = (dot3(f.up, POLE_V) >= 0) === (LAT >= 0) ? 'mw-npole' : 'mw-spole';
-  let cap;
-  for (const [point, key] of [[s.pole, poleKey], [s.centre, GC.key]]) {
-    const [u, v, alt] = point;
-    if (alt < minAltitude) continue;
-    const [x, y] = turnXY([u, v]);
-    const r = radius / Math.max(1, Math.hypot(x, y));
-    const angle = key === poleKey ? Math.atan2(x, -y) * R2D : 0;
-    discMarks.add(key);
-    const tip = galacticMark(g, cx + r * x, cy + r * y, key, scale, angle, alt);
-    if (tip) cap = tip;
-  }
-  return cap;
-}
-function compassLabels(g, cx, cy, radius, size, cap) {
+function compassLabels(g, cx, cy, radius, size) {
   for (const [t, x, y] of COMPASS_AT) {
-    // When the cap reaches the letter, slide the letter to the free side of
-    // the same ring. The crosshair still meets the rim at the exact bearing.
-    let a = 0;
-    if (cap && Math.hypot(cx + radius * x - cap[0], cy + radius * y - cap[1]) < 2.25) {
-      const side = x * (cap[1] - cy) - y * (cap[0] - cx);
-      a = (side > 0 ? -2.5 : 2.5) / radius;
-    }
-    const dx = x * Math.cos(a) - y * Math.sin(a), dy = y * Math.cos(a) + x * Math.sin(a);
-    text(g, 'num', size, 1, { x: f2(cx + radius * dx), y: f2(cy + radius * dy),
+    text(g, 'num', size, 1, { x: f2(cx + radius * x), y: f2(cy + radius * y),
       'text-anchor': 'middle', 'dominant-baseline': 'central', fill: SOFT }, t);
   }
 }
@@ -1064,8 +1070,8 @@ function skyDisc(g, cx, cy, f, k) {
   el('path', { d: `M${f2(cx - R)} ${f2(cy)}H${f2(cx + R)}M${f2(cx)} ${f2(cy - R)}V${f2(cy + R)}`, stroke: TH.grid[0], 'stroke-width': 0.1 }, inner);
   drawPlane(inner, s, P, TH.gc);
   el('circle', { cx: f2(cx), cy: f2(cy), r: R, fill: 'none', stroke: SOFT, 'stroke-width': f2(0.18 * w) }, g);
-  const cap = galacticMarkers(g, s, f, cx, cy, R, Math.min(1.05, m), -1.5);
-  compassLabels(g, cx, cy, OUT - 1.35, 1.55 * Math.sqrt(k), cap);
+  galacticMarkers(g, inner, s, cx, cy, R, Math.min(1.05, m), -1.5);
+  compassLabels(g, cx, cy, OUT - 1.35, 1.55 * Math.sqrt(k));
 }
 // the hours again in the daylight: written up each hour line where it meets sunset or sunrise, just outside the night,
 // as the clock shows them (lilac in summer, unless summer time is off); not where the line only grazes the daylight.
@@ -1443,7 +1449,7 @@ function eclipticSky(g, cx, cy, R, { ecliptic, planets, daylight, fill, sun, f }
   }
   if (path) el('path', { d: path, fill: 'none', stroke: ink(SUNL.color), 'stroke-width': 0.35, 'stroke-dasharray': '0.9 0.6', 'stroke-linejoin': 'round' }, inner);
   el('circle', { cx: f2(cx), cy: f2(cy), r: f2(R), fill: 'none', stroke: SOFT, 'stroke-width': 0.18 }, g);
-  const cap = galactic && galacticMarkers(g, galactic, f, cx, cy, R, 0.88);
+  if (galactic) galacticMarkers(g, inner, galactic, cx, cy, R, 0.88, 0, daylight);
 
   // Paint distant planets first. Only a physical transit can cover the
   // solar symbol, even where oversized planet marks touch it on paper.
@@ -1464,7 +1470,6 @@ function eclipticSky(g, cx, cy, R, { ecliptic, planets, daylight, fill, sun, f }
   if (sunAt) for (const p of bodies) {
     if (p.transit) planetMark(g, ...p.at, p.o, '#000', 0.42);
   }
-  return cap;
 }
 
 // The dotted leader meets the disc on the corresponding date's row.
@@ -1488,8 +1493,8 @@ function eclipticDisc(g, o) {
     return;
   }
   el('circle', { cx: f2(cx), cy: f2(cy), r: f2(DISC_OUT), fill: TH.paper, stroke: TH.frame, 'stroke-width': 0.2 }, g);
-  const cap = eclipticSky(g, cx, cy, R, o);
-  compassLabels(g, cx, cy, R + RW / 2, 1.8, cap);
+  eclipticSky(g, cx, cy, R, o);
+  compassLabels(g, cx, cy, R + RW / 2, 1.8);
 }
 // the discs' heights: each centred on its row, unless that would take it (and its month) past the chart's top or
 // bottom, as near a range's ends, or onto its neighbours. Keep the date row inside the ring where possible.
@@ -1669,8 +1674,10 @@ if (galaxy.length || upright || discMarks.size) {
       const y = rowY(j);
       if (discMarks.has(o.key)) {
         el('circle', { cx: icon / 2, cy: y, r: 2.15, fill: SKY[0] }, rows);
-        const pole = o.look === 'pole';
-        galacticMark(rows, icon / 2, y + (pole ? 1.05 : 0), o.key, pole ? 1.1 : 1.35);
+        if (o.look === 'pole') {
+          const size = 0.75;
+          poleStar(rows, o.key, size, (a, r) => [icon / 2 + size * r * Math.cos(a * D2R), y + size * r * Math.sin(a * D2R)]);
+        } else galacticCentre(rows, icon / 2, y, 1.35);
       } else trackSample(rows, 0, y, o);
       const name = o === GC ? 'Centre' : o.id.replace('Galactic ', '').replace('Pole', 'pole');
       label(rows, icon + 2, y, name);

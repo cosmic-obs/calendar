@@ -164,11 +164,13 @@ function galaxyDisc(f, gc, pole, halfWidth = null) {
     const j = (s0 + i) % L.length;
     if (!keep[j]) cur = null; else { if (!cur) runs.push(cur = []); cur.push(L[j]); }
   }
-  const edge = (run, w) => run.map(l => xy(dir(l, w * half(l))).slice(0, 2));
+  // Galactic longitude and latitude in degrees, relative to the supplied pole.
+  const project = (l, b) => xy(dir(l, b));
+  const edge = (run, w) => run.map(l => project(l, w * half(l)).slice(0, 2));
   const polys = w => runs.flatMap(run => (full ? [edge(run, w), edge(run, -w)] : [[...edge(run, w), ...edge(run, -w).reverse()]]));
   const poleUp = dot3(f.up, pole) >= 0 ? pole : pole.map(x => -x);
   return {
-    contours: polys, band: polys(1), core: polys(0.45), line: runs.map(run => edge(run, 0)),
+    project, contours: polys, band: polys(1), core: polys(0.45), line: runs.map(run => edge(run, 0)),
     centre: xy(gc), anti: xy(gc.map(x => -x)), pole: xy(poleUp),
     tilt: 90 - Math.abs(Math.asin(clamp(dot3(f.up, pole), -1, 1)) * R2D),
     cell(x, y, px) {
