@@ -1344,11 +1344,14 @@ for (const [column, view] of discViews.entries()) {
     const sun = altAz(sunVec(jd));
     let daylight = hour === 12, fill = daylight ? 'url(#noonSky)' : SKY[0];
     if (discTimes !== 'noon' || daylight !== (sun[0] >= LEVELS[0])) {
-      // Match the plot's solar altitude palette, including all twilight bands.
+      // At rise/set use twilight blue with night inks in colour editions.
+      const blueHour = solar && SUN_SHADE && !TH.sunStops;
       const alt = solar ? LEVELS[0] : sunAlt(date, hour);
       const depth = ATMOS ? LEVELS.filter(limit => alt < limit).length : SKY.length;
-      daylight = depth === 0;
-      fill = daylight ? (SUN_SHADE ? `rgb(${sunRGB(alt)})` : DAYFILL) : SKY[SKY.length - depth];
+      daylight = depth === 0 && !blueHour;
+      if (blueHour) fill = '#294769';
+      else if (daylight) fill = SUN_SHADE ? `rgb(${sunRGB(alt)})` : DAYFILL;
+      else fill = SKY[SKY.length - depth];
     }
     ECL_DISCS.push({ m, d, column, hour, jd, f, caption, occasion, ecliptic, planets, daylight, fill,
       // At apparent rise/set the centre is just below the geometric horizon.
