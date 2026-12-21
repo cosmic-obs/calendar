@@ -1759,8 +1759,8 @@ for (const [i, g] of cols.entries()) {
 // Keep the rights, sources and interactive address in a quieter line of type.
 rule(key, LEFT, bottomRule, WIDTH);
 const rights = '© cosmic-obs · CC BY-NC-SA 4.0';
-const credits = 'Planet positions after JPL’s Approximate Positions of the Planets (E. M. Standish, NASA/JPL). Sun and Moon after Meeus, Astronomical Algorithms. Not endorsed by NASA or JPL.';
-const url = `cosmic-obs.github.io/calendar/${EDITION}`;
+const credits = 'Planetary elements from NASA/JPL Solar System Dynamics';
+const url = 'cosmicobs.org';
 const foot = el('g', { fill: SOFT }, key);
 const link = text(foot, 'label', 2.65, 1, { x: RIGHT, y: 583.6, 'text-anchor': 'end' }, url);
 const credit = text(foot, 'label', 2.6, 0, { x: LEFT, y: 583.6 }, [rights, credits, TH.footnote].filter(Boolean).join(' · '));
